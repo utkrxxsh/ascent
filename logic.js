@@ -67,5 +67,34 @@
     };
   }
 
-  return { iso, shift, mondayOf, avg, streakInfo, heatmap, weekSummary, LEVELS };
+  const DEFAULT_GOALS = { workouts: 4, focusHours: 10, applications: 5, eatingDays: 5 };
+
+  // Keep only positive numbers, falling back to the default for anything missing or invalid.
+  function normalizeGoals(g) {
+    const out = {};
+    Object.keys(DEFAULT_GOALS).forEach(k => {
+      const v = Number(g && g[k]);
+      out[k] = Number.isFinite(v) && v > 0 ? v : DEFAULT_GOALS[k];
+    });
+    return out;
+  }
+
+  // Progress for the week starting at `monday`, counting days up to today.
+  function weekProgress(days, monday, today, goals) {
+    const g = normalizeGoals(goals);
+    const list = [];
+    for (let i = 0; i < 7; i++) { const k = shift(monday, i); if (k <= today && days[k]) list.push(days[k]); }
+    const round1 = x => Math.round(x * 10) / 10;
+    const rows = [
+      ['workouts', 'Workouts', list.filter(d => d.workout === 'done').length, g.workouts, ''],
+      ['focusHours', 'Focus hours', round1(list.reduce((a, d) => a + (d.careerMin || 0), 0) / 60), g.focusHours, ' h'],
+      ['applications', 'Applications', list.reduce((a, d) => a + (d.apps || 0), 0), g.applications, ''],
+      ['eatingDays', 'Days eating on plan', list.filter(d => (d.meals || 0) >= 2).length, g.eatingDays, ''],
+    ];
+    return rows.map(([key, label, value, target, unit]) => ({
+      key, label, value, target, unit, ratio: Math.min(1, value / target), done: value >= target,
+    }));
+  }
+
+  return { iso, shift, mondayOf, avg, streakInfo, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS, LEVELS };
 });

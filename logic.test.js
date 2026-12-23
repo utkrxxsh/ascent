@@ -74,3 +74,28 @@ test('weekSummary', () => {
   );
   assert.strictEqual(L.weekSummary({}, [], '2026-12-21', T).mood, null);
 });
+
+test('normalizeGoals fills defaults and rejects bad values', () => {
+  assert.deepStrictEqual(L.normalizeGoals(undefined), L.DEFAULT_GOALS);
+  const g = L.normalizeGoals({ workouts: '3', focusHours: 0, applications: -2, eatingDays: 'x' });
+  assert.deepStrictEqual(g, { workouts: 3, focusHours: 10, applications: 5, eatingDays: 5 });
+});
+
+test('weekProgress counts this week only and caps the ratio at 1', () => {
+  const days = {
+    '2026-12-21': { workout: 'done', careerMin: 90, apps: 3, meals: 3 },
+    '2026-12-22': { workout: 'done', careerMin: 30, apps: 4, meals: 1 },
+    '2026-12-23': { workout: 'skip', meals: 2 },
+    '2026-12-14': { workout: 'done', careerMin: 600 }, // last week, ignored
+    '2026-12-24': { workout: 'done' }, // after today, ignored
+  };
+  const p = Object.fromEntries(L.weekProgress(days, '2026-12-21', T, { workouts: 2, focusHours: 4 }).map(r => [r.key, r]));
+  assert.strictEqual(p.workouts.value, 2);
+  assert.strictEqual(p.workouts.done, true);
+  assert.strictEqual(p.focusHours.value, 2);
+  assert.strictEqual(p.focusHours.ratio, 0.5);
+  assert.strictEqual(p.applications.value, 7);
+  assert.strictEqual(p.applications.ratio, 1);
+  assert.strictEqual(p.eatingDays.value, 2);
+  assert.strictEqual(p.eatingDays.target, 5);
+});

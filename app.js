@@ -34,6 +34,27 @@ function choice(name, val, opts) {
     opts.map(([v, t]) => `<button data-v="${v}" class="${val === v ? 'sel' : ''}">${t}</button>`).join('') + '</div>';
 }
 
+const goals = () => L.normalizeGoals(db.settings.goals);
+const weekProgress = t => L.weekProgress(db.days, L.mondayOf(t), t, db.settings.goals);
+
+function whyCard() {
+  const w = (db.settings.why || '').trim();
+  return w ? `<div class="card focus"><h2>My why</h2><div>${esc(w)}</div></div>` : '';
+}
+
+function progressLine(t) {
+  return weekProgress(t).map(r => `${r.label.toLowerCase()} ${r.value}/${r.target}${r.unit}`).join(', ');
+}
+
+function progressCard(t) {
+  return `<div class="card"><h2>This week against my goals</h2>
+    ${weekProgress(t).map(r => `<div class="goal">
+      <div class="stat"><span>${r.label}</span><b>${r.value}${r.unit} of ${r.target}${r.unit}${r.done ? ' &#10003;' : ''}</b></div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${r.target}" aria-valuenow="${Math.min(r.value, r.target)}" aria-label="${r.label}"><i style="width:${Math.round(r.ratio * 100)}%"></i></div>
+    </div>`).join('')}
+    <p class="note">Change the targets in More. Progress counts days up to today.</p></div>`;
+}
+
 function focusLine() {
   const wk = L.mondayOf(today());
   const f = (db.reviews[wk] && db.reviews[wk].focus) || (db.reviews[shift(wk, -7)] && db.reviews[shift(wk, -7)].focus);
@@ -45,7 +66,9 @@ function renderToday() {
   const urgesToday = db.urges.filter(u => u.date === t);
   view.innerHTML = `
   <h1>Today</h1><p class="sub">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}. Two minutes, then done.</p>
+  ${whyCard()}
   ${focusLine()}
+  <p class="note week">This week: ${progressLine(t)}.</p>
   <div class="card"><h2>How I am</h2>
     <label>Mood (1 low, 5 good)</label>${scale('mood', d.mood)}
     <label>Energy</label>${scale('energy', d.energy)}
@@ -142,6 +165,13 @@ view.addEventListener('click', e => {
 view.addEventListener('input', e => {
   const r = e.target.dataset.r;
   if (r) { setReview(r, e.target.value); return; }
+  const g = e.target.dataset.g;
+  if (g) {
+    db.settings.goals = db.settings.goals || {};
+    db.settings.goals[g] = e.target.value === '' ? undefined : Number(e.target.value);
+    save(db); return;
+  }
+  if (e.target.dataset.s) { db.settings[e.target.dataset.s] = e.target.value; save(db); return; }
   const f = e.target.dataset.f;
   if (!f || e.target.closest('.row')) return;
   let v = e.target.value;
@@ -202,6 +232,7 @@ function renderArc() {
   const ncDays = nc ? Math.floor((new Date(t) - new Date(nc)) / 864e5) : null;
   view.innerHTML = `
   <h1>Arc</h1><p class="sub">Direction over weeks matters more than any single day.</p>
+  ${progressCard(t)}
   ${reviewCard(t)}
   <div class="card"><h2>Last 7 days vs the 7 before</h2>
     <div class="stat"><span>Mood (avg of 5)</span><b>${one(w.mood)}<small class="note">${delta(w.mood, pw.mood)}</small></b></div>
@@ -263,7 +294,15 @@ function renderMore() {
   const dates = Object.keys(db.days).sort().reverse().filter(k => day(k).journal).slice(0, 14);
   const unsent = db.urges.filter(u => u.note).slice(-10).reverse();
   view.innerHTML = `
-  <h1>More</h1><p class="sub">Settings, journal, backup.</p>
+  <h1>More</h1><p class="sub">Goals, journal, backup.</p>
+  <div class="card"><h2>My goals each week</h2>
+    <label>Workouts done</label><input type="number" inputmode="numeric" min="1" data-g="workouts" value="${goals().workouts}">
+    <label>Focus hours (study, projects, prep)</label><input type="number" inputmode="decimal" min="1" data-g="focusHours" value="${goals().focusHours}">
+    <label>Applications or outreach sent</label><input type="number" inputmode="numeric" min="1" data-g="applications" value="${goals().applications}">
+    <label>Days with 2 or more meals on plan</label><input type="number" inputmode="numeric" min="1" max="7" data-g="eatingDays" value="${goals().eatingDays}">
+    <label>My why (shown on the Today tab)</label>
+    <textarea data-s="why" placeholder="Why this matters to me">${esc(s.why)}</textarea>
+  </div>
   <div class="card"><h2>No contact</h2>
     <label>Start date (leave empty to hide the counter)</label>
     <input type="date" id="nc" value="${s.noContactStart || ''}">

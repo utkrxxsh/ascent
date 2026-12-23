@@ -46,3 +46,7 @@ input[type=date]{width:100%;padding:11px;border-radius:10px;border:1px solid var
 .sheet{background:var(--card);border:1px solid var(--bd);border-radius:18px 18px 0 0;padding:18px 16px 22px;width:100%;max-width:560px;max-height:92vh;overflow:auto}
 .sheet h2{margin:0 0 6px;font-size:18px}
 .sheet .big{text-align:center;font-size:44px;margin:6px 0}
+.goal{margin:0 0 12px}
+.bar{height:8px;border-radius:999px;background:#0f1720;border:1px solid var(--bd);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ac);border-radius:999px}
+.note.week{margin:0 0 12px}
