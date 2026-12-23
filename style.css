@@ -280,3 +280,5 @@ label.check input{width:20px;height:20px;margin-top:2px;flex:0 0 20px}
 .memrow{display:flex;gap:12px;align-items:center}
 .memface{font-size:34px;line-height:1}
 @media (prefers-reduced-motion:reduce){.hero.gold{box-shadow:none}}
+
+.statval{font-weight:700;font-size:17px;min-width:96px;text-align:right}

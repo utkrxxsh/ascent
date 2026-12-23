@@ -242,13 +242,31 @@ function heroInner(t) {
     <div class="herotxt"><div class="greet">${title}</div><div class="note">${sc.done} of ${sc.total} habits done. ${line}</div></div>`;
 }
 
+const fmtSteps = n => Number(n).toLocaleString('en-US');
+
+// Applies steps and sleep read from the Dropbox health inbox. A sleep value you entered yourself is never replaced.
+function applyHealth(updates) {
+  let n = 0;
+  for (const [date, v] of Object.entries(updates || {})) {
+    if (date > today()) continue;
+    const d = (db.days[date] = db.days[date] || {});
+    let changed = false;
+    if (v.steps !== undefined && d.steps !== v.steps) { d.steps = v.steps; changed = true; }
+    if (v.sleep !== undefined && (d.sleep === undefined || d.sleepAuto) && d.sleep !== v.sleep) { d.sleep = v.sleep; d.sleepAuto = true; changed = true; }
+    if (changed) { touch(date); n++; }
+  }
+  if (n) { sync.healthLast = Date.now(); saveSync(); save(db); }
+  return n;
+}
+
 function habitsCard(d) {
   return `<div class="card"><h2>Daily habits</h2>
     ${switchRow('\u{1F305}', 'Morning exercise', 'morning', d)}
     ${stepRow('\u{1F4D6}', 'Reading', 'readMin', d, { step: 10, unit: 'min' })}
     ${stepRow('\u{1F9D8}', 'Meditation', 'medMin', d, { step: 5, unit: 'min' })}
     ${stepRow('\u{1F3C3}', 'Running', 'runKm', d, { step: 0.5, unit: 'km' })}
-    ${stepRow('\u{1F634}', 'Sleep last night', 'sleep', d, { step: 0.5, unit: 'h', start: 7, max: 14 })}
+    ${d.steps ? hrow('\u{1F45F}', 'Steps', `<span class="statval">${fmtSteps(d.steps)}</span>`, 'from your watch') : ''}
+    ${stepRow('\u{1F634}', 'Sleep last night', 'sleep', d, { step: 0.5, unit: 'h', start: 7, max: 14 }, d.sleepAuto ? 'from your watch' : '')}
     ${viceRow('\u{1F6AC}', 'Did you smoke?', 'smoked', 'smokeN', 'How many?', d)}
     ${viceRow('\u{1F37A}', 'Did you drink alcohol?', 'drank', 'drinkN', 'How many drinks?', d)}
   </div>`;
@@ -414,6 +432,23 @@ function drawWeight() {
   });
 }
 
+function healthBody() {
+  const last = sync.healthLast ? new Date(sync.healthLast).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+  return `<p class="note">Your watch app writes steps and sleep to Apple Health. An iPhone Shortcut copies them to a Dropbox folder, and Ascent picks them up on its next sync. It needs Dropbox sync on.</p>
+    <p><b>${last ? 'Last received: ' + last : syncConnected() ? 'Nothing received yet.' : 'Turn on Dropbox sync first.'}</b></p>
+    <details class="q"><summary><b>One-time setup (about 5 minutes)</b></summary>
+    <ol class="steps">
+      <li>In your watch app (Noise: NoiseFit), allow it to share steps and sleep with Apple Health.</li>
+      <li>Open <b>Shortcuts</b>, then <b>Automation</b>, then <b>+</b>, then <b>Time of Day</b>. Pick about 11 pm, Daily, and <b>Run Immediately</b>.</li>
+      <li>Add <b>Find Health Samples</b> for Steps, start date is today. Add <b>Calculate Statistics</b>, Sum.</li>
+      <li>Add <b>Find Health Samples</b> for Sleep, asleep values only, from yesterday evening. Add <b>Calculate Statistics</b>, Sum of duration, in hours.</li>
+      <li>Add a <b>Dictionary</b> with keys <b>steps</b> (the steps sum) and <b>sleep</b> (the hours).</li>
+      <li>Add <b>Save File</b> to <b>Dropbox, Apps, your Ascent app, health-inbox</b>. Name it today's date as <b>yyyy-MM-dd.json</b> and turn on Overwrite.</li>
+      <li>Run the shortcut once by hand, then open Ascent. Steps and sleep appear on Home.</li>
+    </ol>
+    <p class="note">Sleep you enter yourself is never replaced.</p></details>`;
+}
+
 function drawerHtml() {
   return `<aside class="drawer" role="dialog" aria-modal="true" aria-label="Menu">
     <div class="dhead"><h2>Menu</h2><button class="chip" data-close aria-label="Close">&times;</button></div>
@@ -421,6 +456,7 @@ function drawerHtml() {
     <div class="card"><h2>Your name</h2><label for="nameIn">Shown in the greeting</label>
       <div class="field"><input id="nameIn" type="text" data-s="name" value="${esc(userName())}" placeholder="Your name" maxlength="30" autocomplete="off"></div></div>
     <div class="card"><h2>Sync with Dropbox</h2>${syncBody()}</div>
+    <div class="card"><h2>Watch steps and sleep</h2>${healthBody()}</div>
     <div class="card"><h2>App lock</h2>${lockBody()}</div>
     <div class="card"><h2>Manual backup</h2>${manualBackupBody()}</div>
   </aside>`;
@@ -659,6 +695,7 @@ async function doSync() {
   let redraw = false;
   try {
     const encryption = sync.keyB64 && sync.enc ? { key: await SY.importKey(sync.keyB64), info: sync.enc } : null;
+    try { if (applyHealth(await SY.readHealthInbox(dropboxClient()))) redraw = true; } catch (e) { /* the inbox is optional */ }
     const local = { days: db.days, settings: db.settings, reviews: db.reviews, urges: db.urges, photos: db.photos, meta: db.meta };
     const r = await SY.runSync({ dropbox: dropboxClient(), local, encryption, io: photoIo });
     if (r.status === 'needs-passphrase') {
@@ -1100,11 +1137,11 @@ function drawChart() {
 /* ---------- export and import ---------- */
 function csv() {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', n = v => v ?? '';
-  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,body_weight,meals_on_plan,breakfast,lunch,dinner,snack,career_minutes,topic,problems_solved,applications,interviews,career_step,feelings,one_line,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
+  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,steps,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,body_weight,meals_on_plan,breakfast,lunch,dinner,snack,career_minutes,topic,problems_solved,applications,interviews,career_step,feelings,one_line,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
   const slot = (d, k) => q(d.eat && d.eat[k] && d.eat[k].text ? d.eat[k].text + (d.eat[k].ok === false ? ' (off plan)' : '') : '');
   const rows = Object.keys(db.days).sort().map(k => {
     const d = db.days[k];
-    return [k, d.rating || '', n(d.mood), n(d.energy), q(d.win), d.morning ? 1 : '', n(d.readMin), n(d.medMin), n(d.runKm), n(d.sleep),
+    return [k, d.rating || '', n(d.mood), n(d.energy), q(d.win), d.morning ? 1 : '', n(d.readMin), n(d.medMin), n(d.runKm), n(d.sleep), n(d.steps),
       d.smoked || '', n(d.smokeN), d.drank || '', n(d.drinkN),
       d.workout || '', q(L.workoutTypes(d.wtype).join(' | ')), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote), n(d.weight),
       n(d.meals), slot(d, 'breakfast'), slot(d, 'lunch'), slot(d, 'dinner'), slot(d, 'snack'),
@@ -1234,6 +1271,7 @@ function setField(name, v) {
   const t = cur();
   db.days[t] = db.days[t] || {};
   if (v === '' || v === undefined) delete db.days[t][name]; else db.days[t][name] = v;
+  if (name === 'sleep') delete db.days[t].sleepAuto;
   touch(t);
   save(db);
   flashSaved();

@@ -252,7 +252,32 @@
     return { status: 'ok', merged, changedLocal, pushed, pulled };
   }
 
+  // Steps and sleep dropped into /health-inbox by an iPhone Shortcut, one file per day named YYYY-MM-DD.json.
+  // Each readable file is removed after it is read. Returns { 'YYYY-MM-DD': { steps?, sleep? } } with checked numbers only.
+  async function readHealthInbox(dropbox) {
+    const out = {};
+    for (const name of await dropbox.list('/health-inbox')) {
+      const m = /^(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
+      if (!m) continue;
+      const bytes = await dropbox.download('/health-inbox/' + name);
+      if (!bytes) continue;
+      let o;
+      try { o = JSON.parse(dec.decode(bytes)); } catch { continue; }
+      const dot = v => (typeof v === 'string' ? Number(v.replace(',', '.')) : v);
+      const steps = typeof o.steps === 'string' ? Number(o.steps.replace(/[,\s]/g, '')) : o.steps;
+      const mins = dot(o.sleepMin), hrs = dot(o.sleep);
+      const rec = {};
+      if (Number.isFinite(steps) && steps >= 0 && steps <= 200000) rec.steps = Math.round(steps);
+      const sleep = Number.isFinite(mins) ? mins / 60 : hrs;
+      if (Number.isFinite(sleep) && sleep > 0 && sleep <= 24) rec.sleep = Math.round(sleep * 2) / 2;
+      if (Object.keys(rec).length) out[m[1]] = rec;
+      await dropbox.remove('/health-inbox/' + name);
+    }
+    return out;
+  }
+
   return {
+    readHealthInbox,
     randomString, challengeFor, newEncryption, openEncryption, exportKey, importKey, encryptText, decryptText,
     encryptData, decryptData, merge, normalize, emptyData, emptyMeta, createDropbox, runSync, stable, isEnc,
   };

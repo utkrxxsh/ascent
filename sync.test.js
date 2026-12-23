@@ -37,12 +37,13 @@ function mockDropbox() {
     }
     if (u.pathname === '/2/files/list_folder') {
       const body = JSON.parse(init.body), prefix = body.path.toLowerCase() + '/';
+      st.lastPrefix = prefix;
       const names = [...files.keys()].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length));
       if (!names.length) return json({ error_summary: 'path/not_found/.' }, 409);
       return json({ entries: names.slice(0, 2).map(name => ({ name })), has_more: names.length > 2, cursor: 'c' + 2, _all: names });
     }
     if (u.pathname === '/2/files/list_folder/continue') {
-      const prefix = '/photos/';
+      const prefix = st.lastPrefix;
       const names = [...files.keys()].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length));
       return json({ entries: names.slice(2).map(name => ({ name })), has_more: false });
     }
@@ -231,4 +232,19 @@ test('one line and plan text are encrypted and restored', async () => {
   assert.deepStrictEqual(sealed.days['2026-12-23'].feelings, ['Calm']);
   assert.ok(!JSON.stringify(sealed).includes('secret'));
   assert.deepStrictEqual(await S.decryptData(key, sealed), data);
+});
+
+test('health inbox: reads checked numbers, ignores junk, removes what it read', async () => {
+  const server = mockDropbox();
+  const db = S.createDropbox({ fetch: server.fetch, appKey: APP_KEY, redirectUri: REDIRECT, onTokens: () => {} });
+  await db.exchangeCode('good-code', 'verifier');
+  assert.deepStrictEqual(await S.readHealthInbox(db), {});
+  await db.upload('/health-inbox/2026-12-23.json', bytes('{"steps":"8,421","sleepMin":432}'));
+  await db.upload('/health-inbox/2026-12-22.json', bytes('{"steps":7000,"sleep":7.3}'));
+  await db.upload('/health-inbox/2026-12-21.json', bytes('{"steps":-5,"sleep":99}'));
+  await db.upload('/health-inbox/2026-12-20.json', bytes('not json'));
+  await db.upload('/health-inbox/notes.txt', bytes('x'));
+  const got = await S.readHealthInbox(db);
+  assert.deepStrictEqual(got, { '2026-12-23': { steps: 8421, sleep: 7 }, '2026-12-22': { steps: 7000, sleep: 7.5 } });
+  assert.deepStrictEqual((await db.list('/health-inbox')).sort(), ['2026-12-20.json', 'notes.txt']);
 });
