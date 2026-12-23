@@ -2,6 +2,7 @@ const KEY = 'ascent-v1';
 const L = window.AscentLogic;
 const P = window.AscentPhotos;
 const Z = window.AscentZip;
+const SY = window.AscentSync;
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let tab = 'home';
@@ -16,10 +17,21 @@ let preparing = false;
 
 const load = () => {
   const d = JSON.parse(localStorage.getItem(KEY) || '{}');
-  return { days: d.days || {}, settings: d.settings || {}, urges: d.urges || [], reviews: d.reviews || {}, photos: d.photos || {} };
+  const meta = Object.assign({ t: {}, tOther: 0, deleted: [] }, d.meta || {});
+  return { days: d.days || {}, settings: d.settings || {}, urges: d.urges || [], reviews: d.reviews || {}, photos: d.photos || {}, meta };
 };
-const save = d => localStorage.setItem(KEY, JSON.stringify(d));
+const save = d => { localStorage.setItem(KEY, JSON.stringify(d)); scheduleSync(); };
 let db = load();
+// Edit times, so two phones can tell which copy of a day is newer.
+const touch = date => { db.meta.t[date] = Date.now(); };
+const touchOther = () => { db.meta.tOther = Date.now(); };
+
+// Dropbox sync state lives apart from the data, so it is never exported or synced.
+const SYNC_KEY = 'ascent-sync-v1';
+let sync = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}'); // { appKey, tokens, keyB64, enc, last, pending }
+const saveSync = () => localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
+let syncInfo = { state: 'idle', error: '', info: null }; // idle, syncing, error, needs-passphrase
+let syncing = false, syncAgain = false, syncTimer = null;
 
 const today = () => L.iso(new Date());
 const cur = () => viewDate || today();
@@ -74,7 +86,7 @@ function viceRow(icon, label, f, countField, countLabel, d) {
     ${d[f] === 'yes' ? hrow('', countLabel, stepper(countField, d, { step: 1, label: countLabel })) : ''}</div>`;
 }
 
-const fold = (title, body, open = true) => `<details class="card fold"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
+const fold = (title, body, open = true, id = '') => `<details class="card fold"${id ? ` id="${id}"` : ''}${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
 
 /* ---------- goals and progress ---------- */
 const goals = () => L.normalizeGoals(db.settings.goals);
@@ -227,7 +239,7 @@ function renderHome() {
   view.innerHTML = `
   ${dayNav(t, 'Today')}
   <div class="card hero" id="hero">${heroInner(t)}</div>
-  ${isToday ? backupBanner() : ''}
+  ${isToday ? syncBanner() : ''}
   ${isToday && why ? `<div class="card focus"><h2>My why</h2><div>${esc(why)}</div></div>` : ''}
   ${isToday && focus ? `<div class="card focus"><h2>This week's focus</h2><div>${esc(focus)}</div></div>` : ''}
   ${habitsCard(d)}
@@ -249,17 +261,17 @@ function renderHome() {
         ${f.length ? `<div>${f.map(esc).join(' &middot; ')}</div>` : '<div class="note">Nothing logged. Tap to add.</div>'}</article>`;
     }).join('')}
     ${more ? '<button class="btn alt" id="moreHistory">Show older days</button>' : ''}`, false)}
-  ${fold('Backup', backupBody(), backupOpen || !!prepared || preparing)}`;
+  ${fold('Sync and backup', backupBody(), backupOpen || !!prepared || preparing || syncInfo.state === 'needs-passphrase', 'syncFold')}`;
   $('#csv').onclick = () => download(`ascent-${today()}.csv`, csv(), 'text/csv');
   $('#imp').onclick = () => $('#file').click();
   $('#file').onchange = async e => {
     try { await importFile(e.target.files[0]); draw(); alert('Restored.'); } catch (err) { alert('Could not restore that file: ' + (err && err.message ? err.message : 'not an Ascent backup')); }
   };
-  [['prepBackup', prepareBackup], ['bnPrep', prepareBackup], ['shareBackup', shareBackup], ['bnShare', shareBackup],
-    ['dlBackup', downloadPrepared], ['bnDl', downloadPrepared]].forEach(([id, fn]) => {
+  [['prepBackup', prepareBackup], ['shareBackup', shareBackup], ['dlBackup', downloadPrepared]].forEach(([id, fn]) => {
     const el = $('#' + id);
     if (el) el.onclick = () => fn();
   });
+  bindSync();
   $('#persist').onclick = () => askPersist();
   updateStorageStatus();
 }
@@ -267,27 +279,32 @@ function renderHome() {
 const mb = n => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
 const daysSince = k => Math.floor((new Date(today() + 'T12:00:00') - new Date(k + 'T12:00:00')) / 864e5);
 
-// Shown at the top of Home when a backup is a week old or missing, and while one is being made,
-// so the whole flow is one tap away without scrolling to the Backup section.
-function backupBanner() {
+// Shown at the top of Home while sync is off, needs a passphrase, or has hit a problem.
+function syncBanner() {
   const logged = Object.keys(db.days).some(k => Object.keys(db.days[k]).length);
-  if (!logged) return '';
-  const last = db.settings.lastBackup, age = last ? daysSince(last) : null;
-  const due = !last || age >= 7;
-  if (!due && !prepared && !preparing) return '';
-  return `<div class="card warn"><h2>${due ? 'Back up your data' : 'Backup'}</h2>
-    ${due ? `<p>${last ? `Your last backup was ${age} days ago.` : 'You have not backed up yet.'} Everything, including photos, lives only in this browser.</p>` : ''}
-    ${preparing ? '<p class="note">Preparing your backup&hellip;</p>' : prepared
-    ? `<p class="note">Ready: ${prepared.photos} photo${prepared.photos === 1 ? '' : 's'}, ${mb(prepared.size)}.</p>
-       <button class="btn" id="bnShare">Save to Files</button><button class="btn alt" id="bnDl">Download instead</button>`
-    : '<button class="btn" id="bnPrep">Prepare backup</button>'}</div>`;
+  if (!syncConnected()) {
+    if (!logged) return '';
+    return `<div class="card warn"><h2>Sync is off</h2>
+      <p>Your entries and photos live only in this browser. Turn on sync to keep them safe automatically.</p>
+      <button class="btn" id="syncSetup">Set up sync</button></div>`;
+  }
+  if (syncInfo.state === 'needs-passphrase') {
+    return `<div class="card warn"><h2>One more step</h2><p>Enter your passphrase to start syncing on this phone.</p>
+      <button class="btn" id="syncSetup">Enter passphrase</button></div>`;
+  }
+  if (syncInfo.state === 'error') {
+    return `<div class="card warn"><h2>Sync problem</h2><p>${esc(syncInfo.error)}</p><button class="btn" id="bnRetry">Try again</button></div>`;
+  }
+  return '';
 }
 
 function backupBody() {
   const last = db.settings.lastBackup, age = last ? daysSince(last) : null;
   const status = last ? `Last backup: ${age === 0 ? 'today' : age + ' day' + (age === 1 ? '' : 's') + ' ago'} (${last}).` : 'No backup yet.';
   const nPhotos = Object.values(db.photos).reduce((a, l) => a + l.length, 0);
-  return `<p class="note">Everything lives in this browser on your phone. An iPhone web app cannot save quietly in the background, so a backup is one tap. It builds a single file with your entries and every photo as a normal image, then opens the share sheet. Choose <b>Save to Files</b>, then iCloud Drive or On My iPhone.</p>
+  return `<h3>Sync with Dropbox</h3>${syncBody()}
+    <h3>Manual backup (optional)</h3>
+    <p class="note">A one-tap file with your entries and every photo as a normal image, for a copy of your own. It opens the share sheet. Choose <b>Save to Files</b>.</p>
     <p><b>${status}</b></p>
     ${preparing ? '<p class="note">Preparing your backup&hellip;</p>' : prepared
     ? `<p class="note">Ready: ${prepared.photos} photo${prepared.photos === 1 ? '' : 's'}, ${mb(prepared.size)}.</p>
@@ -301,6 +318,188 @@ function backupBody() {
     <h3>Storage on this phone</h3>
     <p class="note" id="storageStatus">Checking&hellip;</p>
     <button class="btn alt" id="persist">Ask Safari to keep my data</button>`;
+}
+
+/* ---------- Dropbox sync ---------- */
+const syncConnected = () => !!(sync.tokens && sync.tokens.refresh);
+const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
+const typing = () => { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName || '')); };
+
+const photoIo = {
+  hasPhoto: async id => !!(await P.get(id)),
+  getPhoto: async id => new Uint8Array(await (await P.get(id)).arrayBuffer()),
+  putPhoto: (id, bytes) => P.put(id, new Blob([bytes], { type: 'image/jpeg' })),
+  removePhoto: id => P.remove(id),
+};
+
+function dropboxClient() {
+  return SY.createDropbox({
+    fetch: (...a) => fetch(...a), appKey: sync.appKey, redirectUri: redirectUri(), tokens: sync.tokens,
+    onTokens: t => { sync.tokens = t; saveSync(); },
+  });
+}
+
+function syncText() {
+  if (syncInfo.state === 'syncing') return 'Syncing\u2026';
+  if (syncInfo.state === 'error') return 'Sync problem: ' + syncInfo.error;
+  if (syncInfo.state === 'needs-passphrase') return 'Enter your passphrase to start syncing on this phone.';
+  return sync.last
+    ? 'Synced ' + new Date(sync.last).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '.'
+    : 'Connected. Not synced yet.';
+}
+function setSyncStatus() {
+  const el = $('#syncStatus');
+  if (el) el.textContent = syncText();
+}
+
+// Puts the merged copy in place without queuing another sync.
+function applyMerged(m) {
+  db.days = m.days; db.settings = m.settings; db.reviews = m.reviews; db.urges = m.urges; db.photos = m.photos; db.meta = m.meta;
+  localStorage.setItem(KEY, JSON.stringify(db));
+}
+
+async function doSync() {
+  if (!syncConnected()) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true;
+  syncInfo = { state: 'syncing', error: '', info: null };
+  setSyncStatus();
+  let redraw = false;
+  try {
+    const encryption = sync.keyB64 && sync.enc ? { key: await SY.importKey(sync.keyB64), info: sync.enc } : null;
+    const local = { days: db.days, settings: db.settings, reviews: db.reviews, urges: db.urges, photos: db.photos, meta: db.meta };
+    const r = await SY.runSync({ dropbox: dropboxClient(), local, encryption, io: photoIo });
+    if (r.status === 'needs-passphrase') {
+      syncInfo = { state: 'needs-passphrase', error: '', info: r.info };
+      redraw = true;
+    } else {
+      if (r.changedLocal || r.pulled) { applyMerged(r.merged); redraw = true; }
+      sync.last = Date.now(); saveSync();
+      syncInfo = { state: 'idle', error: '', info: null };
+    }
+  } catch (e) {
+    syncInfo = { state: 'error', error: (e && e.message) || 'could not reach Dropbox', info: null };
+    redraw = true;
+  }
+  syncing = false;
+  setSyncStatus();
+  if (redraw && !typing()) draw();
+  if (syncAgain) { syncAgain = false; scheduleSync(500); }
+}
+
+function scheduleSync(ms = 4000) {
+  if (!syncConnected()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => doSync(), ms);
+}
+
+async function connectDropbox() {
+  const encrypt = $('#ddEncrypt').checked, pass = $('#ddPass').value;
+  if (encrypt && pass.length < 6) { alert('Use a passphrase of at least 6 characters.'); return; }
+  const verifier = SY.randomString(64), state = SY.randomString(24);
+  const pending = { verifier, state };
+  if (encrypt) {
+    const e = await SY.newEncryption(pass);
+    pending.keyB64 = await SY.exportKey(e.key);
+    pending.enc = e.info;
+  }
+  sync.pending = pending;
+  saveSync();
+  location.href = dropboxClient().authUrl({ state, challenge: await SY.challengeFor(verifier) });
+}
+
+// Dropbox sends the browser back here with a one-time code. Trade it for long-lived access.
+async function handleOAuthReturn() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('code') && !q.has('error')) return;
+  const pending = sync.pending;
+  history.replaceState(null, '', location.pathname);
+  if (q.get('error')) { syncInfo = { state: 'error', error: 'Dropbox sign-in was cancelled.', info: null }; backupOpen = true; draw(); return; }
+  if (!pending || pending.state !== q.get('state')) {
+    syncInfo = { state: 'error', error: 'That sign-in did not match. Please try again.', info: null }; backupOpen = true; draw(); return;
+  }
+  try {
+    await dropboxClient().exchangeCode(q.get('code'), pending.verifier);
+    if (pending.keyB64) { sync.keyB64 = pending.keyB64; sync.enc = pending.enc; }
+    delete sync.pending;
+    saveSync();
+    tab = 'home'; backupOpen = true; draw();
+  } catch (e) {
+    syncInfo = { state: 'error', error: (e && e.message) || 'Dropbox sign-in failed', info: null };
+    backupOpen = true;
+    draw();
+  }
+}
+
+function saveAppKey() {
+  const k = $('#ddKey').value.trim();
+  if (!/^[a-z0-9]{10,20}$/i.test(k)) { alert('That does not look like a Dropbox app key. It is 15 letters and numbers.'); return; }
+  sync.appKey = k; saveSync(); draw();
+}
+
+async function unlockSync() {
+  const key = await SY.openEncryption($('#ddUnlockPass').value, syncInfo.info);
+  if (!key) { alert('That passphrase does not match.'); return; }
+  sync.keyB64 = await SY.exportKey(key); sync.enc = syncInfo.info; saveSync();
+  doSync();
+}
+
+function disconnectDropbox() {
+  if (!confirm('Disconnect Dropbox on this phone? Your entries and photos stay here and in Dropbox.')) return;
+  delete sync.tokens; delete sync.keyB64; delete sync.enc; delete sync.last;
+  saveSync();
+  syncInfo = { state: 'idle', error: '', info: null };
+  draw();
+}
+
+function openSyncSection() {
+  backupOpen = true;
+  draw();
+  const el = $('#syncFold');
+  if (el && el.scrollIntoView) el.scrollIntoView();
+}
+
+function syncBody() {
+  if (!sync.appKey) {
+    return `<p class="note">Sync saves your entries and photos to your own Dropbox by itself, and brings them back on a new phone. Setup takes about 10 minutes and happens once.</p>
+      <ol class="steps">
+        <li>Make a free account at dropbox.com if you do not have one.</li>
+        <li>Open dropbox.com/developers/apps and choose <b>Create app</b>.</li>
+        <li>Pick <b>Scoped access</b>, then <b>App folder</b>, and give it any name.</li>
+        <li>On the <b>Permissions</b> tab, tick <b>files.content.write</b> and <b>files.content.read</b>, then <b>Submit</b>.</li>
+        <li>On the <b>Settings</b> tab, add this Redirect URI exactly, with the final slash: <code class="uri">${esc(redirectUri())}</code></li>
+        <li>Copy the <b>App key</b> from the same tab and paste it here.</li>
+      </ol>
+      <label for="ddKey">Dropbox app key</label>
+      <input type="text" id="ddKey" placeholder="Paste the App key" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button class="btn" id="ddSaveKey">Save key</button>`;
+  }
+  if (!syncConnected()) {
+    return `${syncInfo.state === 'error' ? `<p class="problem">${esc(syncInfo.error)}</p>` : ''}
+      <p class="note">App key saved. Now connect. You sign in on Dropbox's own page and come straight back.</p>
+      <label class="check"><input type="checkbox" id="ddEncrypt" checked> Encrypt my journal and notes with a passphrase (recommended)</label>
+      <input type="password" id="ddPass" placeholder="Passphrase, 6 or more characters" autocomplete="new-password">
+      <p class="note">Dropbox cannot read the journal text, and if you lose the passphrase that text cannot be recovered. Numbers and photos are not encrypted. On a second phone, leave this box off and you will be asked for your passphrase.</p>
+      <button class="btn" id="ddConnect">Connect Dropbox</button>
+      <button class="btn alt" id="ddChangeKey">Use a different app key</button>`;
+  }
+  return `<p><b id="syncStatus">${esc(syncText())}</b></p>
+    ${syncInfo.state === 'needs-passphrase'
+    ? `<label for="ddUnlockPass">Passphrase</label><input type="password" id="ddUnlockPass" autocomplete="current-password">
+       <button class="btn" id="ddUnlock">Unlock and sync</button>` : ''}
+    <button class="btn" id="ddSyncNow">Sync now</button>
+    <button class="btn alt" id="ddDisconnect">Disconnect Dropbox</button>
+    <p class="note">${sync.keyB64 ? 'Journal and notes are encrypted before they upload.' : 'Journal and notes are not encrypted.'}
+      Changes upload a few seconds after you make them, and the app checks Dropbox whenever you open it.</p>`;
+}
+
+function bindSync() {
+  [['ddSaveKey', saveAppKey], ['ddConnect', connectDropbox], ['ddSyncNow', doSync], ['ddDisconnect', disconnectDropbox],
+    ['ddUnlock', unlockSync], ['syncSetup', openSyncSection], ['bnRetry', doSync],
+    ['ddChangeKey', () => { delete sync.appKey; saveSync(); draw(); }]].forEach(([id, fn]) => {
+    const el = $('#' + id);
+    if (el) el.onclick = () => fn();
+  });
 }
 
 async function updateStorageStatus() {
@@ -607,6 +806,7 @@ async function addPhotoFiles(files) {
       const id = newPhotoId(date);
       await P.put(id, await P.compress(f));
       db.photos[date] = photoIds(date).concat(id);
+      touch(date);
       save(db);
     } catch { failed++; }
   }
@@ -618,6 +818,8 @@ async function deletePhoto(id, date) {
   await P.remove(id);
   db.photos[date] = photoIds(date).filter(x => x !== id);
   if (!db.photos[date].length) delete db.photos[date];
+  db.meta.deleted = [...new Set(db.meta.deleted.concat(id))];
+  touch(date);
   save(db);
 }
 
@@ -671,6 +873,7 @@ function setField(name, v) {
   const t = cur();
   db.days[t] = db.days[t] || {};
   if (v === '' || v === undefined) delete db.days[t][name]; else db.days[t][name] = v;
+  touch(t);
   save(db);
   flashSaved();
 }
@@ -683,6 +886,7 @@ function setEat(slot, key, v) {
   if (v === '' || v === undefined) delete d.eat[slot][key]; else d.eat[slot][key] = v;
   const m = L.mealsFromEat(d.eat);
   if (m !== undefined) d.meals = m;
+  touch(t);
   save(db);
   flashSaved();
 }
@@ -692,6 +896,7 @@ function setExercises(list) {
   const d = (db.days[t] = db.days[t] || {});
   if (list.length) d.exercises = list; else delete d.exercises;
   if (list.length && !d.workout) d.workout = 'done';
+  touch(t);
   save(db);
   draw();
 }
@@ -700,6 +905,7 @@ function setReview(field, v) {
   const wk = L.mondayOf(today());
   db.reviews[wk] = db.reviews[wk] || {};
   db.reviews[wk][field] = v;
+  touchOther();
   save(db);
 }
 
@@ -818,9 +1024,10 @@ view.addEventListener('input', e => {
   if (ds.g) {
     db.settings.goals = db.settings.goals || {};
     db.settings.goals[ds.g] = t.value === '' ? undefined : Number(t.value);
+    touchOther();
     save(db); return;
   }
-  if (ds.s) { db.settings[ds.s] = t.value; save(db); return; }
+  if (ds.s) { db.settings[ds.s] = t.value; touchOther(); save(db); return; }
   if (ds.e) { setEat(ds.e, 'text', t.value); return; }
   if (!ds.f || (t.closest && t.closest('.row'))) return;
   let v = t.value;
@@ -849,3 +1056,8 @@ document.querySelector('nav').addEventListener('click', e => {
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 render();
+handleOAuthReturn().then(() => { if (syncConnected()) doSync(); });
+if (typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && syncConnected()) doSync(); });
+}
+if (typeof window.addEventListener === 'function') window.addEventListener('online', () => { if (syncConnected()) scheduleSync(500); });

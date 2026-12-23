@@ -15,6 +15,7 @@ Five tabs. Every tab has day arrows, so you can open and fix any past day.
 - **Career:** focus minutes, practice problems, applications, interviews, what you studied and a next step.
 - **Motivation:** mood faces, energy, an overall day rating, a daily win, a four question journal, your why, weekly goals, a weekly review and a 28-day mood and energy chart.
 - Forgiving streaks: one missed day never breaks a streak, two in a row do.
+- **Dropbox sync:** entries, settings, goals, reviews and photos sync to your own Dropbox by themselves a few seconds after each change, and are pulled whenever you open the app. A new phone signs in once and everything comes back. The journal answers, win, why and review text can be encrypted on the phone with a passphrase before they upload, so Dropbox only holds ciphertext for them. Numbers and photos are not encrypted. If two phones edit the same day, the newer edit wins. Sign-in uses Dropbox's PKCE flow, so no secret is stored anywhere, and the app only sees its own App folder.
 - **Backup to Files:** one tap builds a single `.zip` with your entries and every photo as a normal `.jpg`, then opens the iPhone share sheet. Choose Save to Files (iCloud Drive or On My iPhone). A banner on Home reminds you when the last backup is a week old. Restore from the same zip. Photos can also be saved one at a time to the Photos app. A CSV (one row per day) is available for analysis.
 
 ## Journal questions
@@ -29,7 +30,7 @@ Photos are resized to about 1280 pixels and stored in the browser's IndexedDB on
 
 - `logic.js`: pure date, streak, heatmap and weekly summary logic.
 - `logic.test.js`: unit tests. Run `node --test logic.test.js`.
-- `app.js`: the screens. `photos.js`: photo storage and resizing. `zip.js`: backup file writer and reader (`node --test zip.test.js`). `sw.js`: offline cache. `insights/insights.py`: analysis of the CSV export.
+- `app.js`: the screens. `photos.js`: photo storage and resizing. `zip.js`: backup file writer and reader. `sync.js`: Dropbox sign-in, client, encryption and merge (`node --test zip.test.js sync.test.js`). `sw.js`: offline cache. `insights/insights.py`: analysis of the CSV export.
 
 ## Insights
 
@@ -40,3 +41,11 @@ It reports which habits go with next-day mood and energy, and weekly averages. I
 ## Updating
 
 Bump `V` in `sw.js` whenever a cached file changes so installed copies refresh.
+
+## Setting up Dropbox sync (once)
+
+1. Make a free Dropbox account if you do not have one.
+2. At dropbox.com/developers/apps choose Create app, then Scoped access, then App folder, and name it anything.
+3. On the Permissions tab tick `files.content.write` and `files.content.read`, then Submit.
+4. On the Settings tab add the redirect URI shown in the app (for the hosted copy it is `https://utkrxxsh.github.io/ascent/`, with the final slash), and copy the App key.
+5. In the app, open Home, then Sync and backup, paste the App key, and choose Connect Dropbox.

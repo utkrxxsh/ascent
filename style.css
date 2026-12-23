@@ -195,3 +195,9 @@ details.q label{margin:8px 0 6px;color:var(--tx);font-size:14px}
 .full{width:100%;max-height:60vh;object-fit:contain;border-radius:12px;background:#0e161e}
 .card.warn{border-color:#8a6e2e;background:linear-gradient(135deg,#3a2f14,var(--card))}
 .card.warn h2{color:var(--ac2)}
+.steps{margin:8px 0 12px;padding-left:20px;line-height:1.5}
+.steps li{margin:0 0 6px}
+code.uri{display:block;margin:6px 0;padding:8px 10px;border-radius:10px;background:#0e161e;border:1px solid var(--bd);word-break:break-all;user-select:all;-webkit-user-select:all;font-size:13px}
+label.check{display:flex;gap:10px;align-items:flex-start;color:var(--tx);font-size:14px}
+label.check input{width:20px;height:20px;margin-top:2px;flex:0 0 20px}
+.problem{color:#ffb4bd;background:#3a1d24;border:1px solid #8a3b48;border-radius:10px;padding:8px 10px;font-size:14px}

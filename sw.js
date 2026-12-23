@@ -1,4 +1,4 @@
-const V = 'ascent-v8', F = ['./', 'index.html', 'style.css', 'logic.js', 'photos.js', 'zip.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
+const V = 'ascent-v9', F = ['./', 'index.html', 'style.css', 'logic.js', 'photos.js', 'zip.js', 'sync.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 // Cache only real responses. A login redirect from the host must never be stored as the app.
 const good = r => r && r.ok && !r.redirected;
 self.addEventListener('install', e => e.waitUntil(
@@ -9,6 +9,7 @@ self.addEventListener('activate', e => e.waitUntil(
 ));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).search.includes('code=')) return; // the sign-in return carries a one-time code: never cache it
   e.respondWith(fetch(e.request).then(r => {
     if (good(r)) { const c = r.clone(); caches.open(V).then(ch => ch.put(e.request, c)); }
     return r;
