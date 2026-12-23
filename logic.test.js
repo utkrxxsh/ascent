@@ -75,6 +75,20 @@ test('weekSummary', () => {
   assert.strictEqual(L.weekSummary({}, [], '2026-12-21', T).mood, null);
 });
 
+test('describeDay lists what was logged, in order', () => {
+  const d = { mood: 4, energy: 3, careerMin: 45, apps: 1, workout: 'done', wtype: 'Gym', meals: 2, water: 6 };
+  assert.deepStrictEqual(L.describeDay(d, [{ held: true }, { held: false }]), [
+    'Mood 4', 'Energy 3', '45 min focus', '1 application', 'Workout done (Gym)',
+    '2 of 3 meals on plan', '6 glasses of water', '2 pauses, 1 held off',
+  ]);
+  assert.deepStrictEqual(L.describeDay({ workout: 'rest', careerMin: 0, meals: 0 }, []), ['0 min focus', 'Planned rest', '0 of 3 meals on plan']);
+  assert.deepStrictEqual(L.describeDay(undefined, []), []);
+});
+
+test('historyDates runs from today backwards', () => {
+  assert.deepStrictEqual(L.historyDates({}, T, 3), ['2026-12-23', '2026-12-22', '2026-12-21']);
+});
+
 test('normalizeGoals fills defaults and rejects bad values', () => {
   assert.deepStrictEqual(L.normalizeGoals(undefined), L.DEFAULT_GOALS);
   const g = L.normalizeGoals({ workouts: '3', focusHours: 0, applications: -2, eatingDays: 'x' });

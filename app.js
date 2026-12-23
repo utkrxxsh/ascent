@@ -4,6 +4,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let tab = 'today';
 let heatTrack = 'workout';
+let viewDate = null; // a past day opened from History, or null for today
+let historyCount = 30;
 
 const load = () => {
   const d = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -13,7 +15,9 @@ const save = d => localStorage.setItem(KEY, JSON.stringify(d));
 let db = load();
 
 const today = () => L.iso(new Date());
+const cur = () => viewDate || today();
 const shift = L.shift;
+const niceDate = k => new Date(k + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 const day = s => db.days[s] || {};
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = x => (x === null ? 'n/a' : Math.round(x * 100) + '%');
@@ -62,19 +66,23 @@ function focusLine() {
 }
 
 function renderToday() {
-  const t = today(), d = day(t);
+  const t = cur(), d = day(t), isToday = t === today();
   const urgesToday = db.urges.filter(u => u.date === t);
   view.innerHTML = `
-  <h1>Today</h1><p class="sub">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}. Two minutes, then done.</p>
-  ${whyCard()}
-  ${focusLine()}
-  <p class="note week">This week: ${progressLine(t)}.</p>
+  <div class="daynav">
+    <button class="chip" id="prevDay" aria-label="Previous day">&lsaquo;</button>
+    <div><h1>${isToday ? 'Today' : niceDate(t)}</h1>
+      <p class="sub">${isToday ? niceDate(t) + '. Two minutes, then done.' : 'Editing a past day.'}</p></div>
+    <button class="chip" id="nextDay" aria-label="Next day" ${isToday ? 'disabled' : ''}>&rsaquo;</button>
+  </div>
+  ${isToday ? '' : '<button class="btn alt" id="backToday">Back to today</button>'}
+  ${isToday ? whyCard() + focusLine() + `<p class="note week">This week: ${progressLine(t)}.</p>` : ''}
   <div class="card"><h2>How I am</h2>
     <label>Mood (1 low, 5 good)</label>${scale('mood', d.mood)}
     <label>Energy</label>${scale('energy', d.energy)}
     <label>Urge to reach out</label>${scale('urge', d.urge)}
-    <button class="btn alt" id="urge">I want to reach out</button>
-    <p class="note">${urgesToday.length ? `${urgesToday.length} pause${urgesToday.length > 1 ? 's' : ''} today, ${urgesToday.filter(u => u.held).length} held off.` : 'A two minute pause, a place to write it instead of sending it.'}</p>
+    ${isToday ? `<button class="btn alt" id="urge">I want to reach out</button>
+    <p class="note">${urgesToday.length ? `${urgesToday.length} pause${urgesToday.length > 1 ? 's' : ''} today, ${urgesToday.filter(u => u.held).length} held off.` : 'A two minute pause, a place to write it instead of sending it.'}</p>` : ''}
     <label>One line</label><textarea data-f="journal" placeholder="What is on my mind">${esc(d.journal)}</textarea>
   </div>
   <div class="card"><h2>Career pivot</h2>
@@ -102,7 +110,7 @@ function flashSaved() {
 }
 
 function setField(name, v) {
-  const t = today();
+  const t = cur();
   db.days[t] = db.days[t] || {};
   if (v === '' || v === undefined) delete db.days[t][name]; else db.days[t][name] = v;
   save(db);
@@ -149,6 +157,12 @@ function openUrge() {
 
 view.addEventListener('click', e => {
   if (e.target.id === 'urge') return openUrge();
+  if (e.target.id === 'prevDay') { viewDate = shift(cur(), -1); return renderToday(); }
+  if (e.target.id === 'nextDay') { const n = shift(cur(), 1); viewDate = n >= today() ? null : n; return renderToday(); }
+  if (e.target.id === 'backToday') { viewDate = null; return renderToday(); }
+  if (e.target.id === 'moreHistory') { historyCount += 60; return renderHistory(); }
+  const open = e.target.closest('[data-open]');
+  if (open) { viewDate = open.dataset.open === today() ? null : open.dataset.open; tab = 'today'; return render(); }
   const chip = e.target.closest('[data-track]');
   if (chip) { heatTrack = chip.dataset.track; return renderArc(); }
   const b = e.target.closest('.row button[data-v]');
@@ -156,7 +170,7 @@ view.addEventListener('click', e => {
     const row = b.parentElement, f = row.dataset.f;
     let v = b.dataset.v;
     if (f !== 'workout') v = Number(v);
-    const off = day(today())[f] === v;
+    const off = day(cur())[f] === v;
     setField(f, off ? undefined : v);
     [...row.children].forEach(c => c.classList.remove('sel'));
     if (!off) b.classList.add('sel');
@@ -279,6 +293,27 @@ function drawChart() {
   });
 }
 
+function renderHistory() {
+  const t = today();
+  const keys = Object.keys(db.days).filter(k => Object.keys(db.days[k]).length).sort();
+  const dates = L.historyDates(db.days, t, historyCount).filter((k, i) => i < 14 || keys.includes(k));
+  const more = keys.length && keys[0] < dates[dates.length - 1];
+  const rows = dates.map(k => {
+    const d = day(k), facts = L.describeDay(d, db.urges.filter(u => u.date === k));
+    const label = k === t ? 'Today' : k === shift(t, -1) ? 'Yesterday' : niceDate(k);
+    return `<article class="hist${facts.length ? '' : ' empty'}" data-open="${k}" role="button" tabindex="0">
+      <div class="hhead"><b>${label}</b><span class="note">${k}</span></div>
+      ${facts.length ? `<div>${facts.map(esc).join(' &middot; ')}</div>` : '<div class="note">Nothing logged. Tap to add.</div>'}
+      ${d.journal ? `<div class="jl">${esc(d.journal)}</div>` : ''}
+      ${d.careerStep ? `<div class="note">Next step: ${esc(d.careerStep)}</div>` : ''}
+    </article>`;
+  }).join('');
+  view.innerHTML = `
+  <h1>History</h1><p class="sub">${keys.length ? `${keys.length} day${keys.length === 1 ? '' : 's'} logged since ${keys[0]}. Tap a day to open or fix it.` : 'Nothing logged yet.'}</p>
+  ${rows}
+  ${more ? '<button class="btn alt" id="moreHistory">Show older days</button>' : ''}`;
+}
+
 function csv() {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', n = v => v ?? '';
   const head = 'date,mood,energy,urge,career_minutes,applications,workout,workout_type,meals_on_plan,water,career_step,journal,urge_events,urge_held';
@@ -336,11 +371,17 @@ function renderMore() {
 
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  ({ today: renderToday, arc: renderArc, more: renderMore })[tab]();
+  ({ today: renderToday, history: renderHistory, arc: renderArc, more: renderMore })[tab]();
   window.scrollTo(0, 0);
 }
 document.querySelector('nav').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; render(); }
+  const b = e.target.closest('button');
+  if (b) { tab = b.dataset.tab; if (tab === 'today') viewDate = null; if (tab === 'history') historyCount = 30; render(); }
+});
+view.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const open = e.target.closest && e.target.closest('[data-open]');
+  if (open) { e.preventDefault(); viewDate = open.dataset.open === today() ? null : open.dataset.open; tab = 'today'; render(); }
 });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

@@ -96,5 +96,31 @@
     }));
   }
 
-  return { iso, shift, mondayOf, avg, streakInfo, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS, LEVELS };
+  // Short plain-text facts about one day, in a fixed order. Empty when nothing was logged.
+  function describeDay(d, dayUrges) {
+    const out = [];
+    if (!d) d = {};
+    if (d.mood) out.push(`Mood ${d.mood}`);
+    if (d.energy) out.push(`Energy ${d.energy}`);
+    if (d.careerMin !== undefined) out.push(`${d.careerMin} min focus`);
+    if (d.apps) out.push(`${d.apps} application${d.apps === 1 ? '' : 's'}`);
+    if (d.workout) {
+      const name = { done: 'Workout done', rest: 'Planned rest', skip: 'Workout skipped' }[d.workout];
+      out.push(d.wtype ? `${name} (${d.wtype})` : name);
+    }
+    if (d.meals !== undefined) out.push(`${d.meals} of 3 meals on plan`);
+    if (d.water) out.push(`${d.water} glasses of water`);
+    const u = dayUrges || [];
+    if (u.length) out.push(`${u.length} pause${u.length === 1 ? '' : 's'}, ${u.filter(x => x.held).length} held off`);
+    return out;
+  }
+
+  // Dates from today back `count` days, then extended to the oldest logged day within `count`.
+  function historyDates(days, today, count) {
+    const out = [];
+    for (let i = 0; i < count; i++) out.push(shift(today, -i));
+    return out;
+  }
+
+  return { iso, shift, mondayOf, avg, streakInfo, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS, LEVELS, describeDay, historyDates };
 });
