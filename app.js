@@ -12,7 +12,6 @@ let historyCount = 30;
 let calMonth = null; // { y, m } being shown on the calendar, or null for this month
 let matrixWeeks = 4;
 let photoUrls = [];
-let backupOpen = false; // keep the Backup section open on Home
 let prepared = null; // a backup file that is built and ready to hand to the share sheet
 let preparing = false;
 
@@ -262,21 +261,8 @@ function renderHome() {
         ${f.length ? `<div>${f.map(esc).join(' &middot; ')}</div>` : '<div class="note">Nothing logged. Tap to add.</div>'}</article>`;
     }).join('')}
     ${more ? '<button class="btn alt" id="moreHistory">Show older days</button>' : ''}`, false)}
-  ${fold('Sync and backup', backupBody(), backupOpen || !!prepared || preparing || syncInfo.state === 'needs-passphrase', 'syncFold')}
-  ${fold('App lock', lockBody(), false)}`;
-  $('#csv').onclick = () => download(`ascent-${today()}.csv`, csv(), 'text/csv');
-  $('#imp').onclick = () => $('#file').click();
-  $('#file').onchange = async e => {
-    try { await importFile(e.target.files[0]); draw(); alert('Restored.'); } catch (err) { alert('Could not restore that file: ' + (err && err.message ? err.message : 'not an Ascent backup')); }
-  };
-  [['prepBackup', prepareBackup], ['shareBackup', shareBackup], ['dlBackup', downloadPrepared]].forEach(([id, fn]) => {
-    const el = $('#' + id);
-    if (el) el.onclick = () => fn();
-  });
+`;
   bindSync();
-  bindLock();
-  $('#persist').onclick = () => askPersist();
-  updateStorageStatus();
 }
 
 const mb = n => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
@@ -301,13 +287,11 @@ function syncBanner() {
   return '';
 }
 
-function backupBody() {
+function manualBackupBody() {
   const last = db.settings.lastBackup, age = last ? daysSince(last) : null;
   const status = last ? `Last backup: ${age === 0 ? 'today' : age + ' day' + (age === 1 ? '' : 's') + ' ago'} (${last}).` : 'No backup yet.';
   const nPhotos = Object.values(db.photos).reduce((a, l) => a + l.length, 0);
-  return `<h3>Sync with Dropbox</h3>${syncBody()}
-    <h3>Manual backup (optional)</h3>
-    <p class="note">A one-tap file with your entries and every photo as a normal image, for a copy of your own. It opens the share sheet. Choose <b>Save to Files</b>.</p>
+  return `<p class="note">A one-tap file with your entries and every photo as a normal image, for a copy of your own. It opens the share sheet. Choose <b>Save to Files</b>.</p>
     <p><b>${status}</b></p>
     ${preparing ? '<p class="note">Preparing your backup&hellip;</p>' : prepared
     ? `<p class="note">Ready: ${prepared.photos} photo${prepared.photos === 1 ? '' : 's'}, ${mb(prepared.size)}.</p>
@@ -321,6 +305,72 @@ function backupBody() {
     <h3>Storage on this phone</h3>
     <p class="note" id="storageStatus">Checking&hellip;</p>
     <button class="btn alt" id="persist">Ask Safari to keep my data</button>`;
+}
+
+/* ---------- side drawer: sync, lock and backup ---------- */
+let drawerEl = null;
+
+function drawerHtml() {
+  return `<aside class="drawer" role="dialog" aria-modal="true" aria-label="Sync, lock and backup">
+    <div class="dhead"><h2>Sync, lock and backup</h2><button class="chip" data-close aria-label="Close">&times;</button></div>
+    <div class="card"><h2>Sync with Dropbox</h2>${syncBody()}</div>
+    <div class="card"><h2>App lock</h2>${lockBody()}</div>
+    <div class="card"><h2>Manual backup</h2>${manualBackupBody()}</div>
+  </aside>`;
+}
+
+function bindDrawer() {
+  $('#csv').onclick = () => download(`ascent-${today()}.csv`, csv(), 'text/csv');
+  $('#imp').onclick = () => $('#file').click();
+  $('#file').onchange = async e => {
+    try { await importFile(e.target.files[0]); draw(); alert('Restored.'); } catch (err) { alert('Could not restore that file: ' + (err && err.message ? err.message : 'not an Ascent backup')); }
+  };
+  [['prepBackup', prepareBackup], ['shareBackup', shareBackup], ['dlBackup', downloadPrepared]].forEach(([id, fn]) => {
+    const el = $('#' + id);
+    if (el) el.onclick = () => fn();
+  });
+  bindSync();
+  bindLock();
+  $('#persist').onclick = () => askPersist();
+  updateStorageStatus();
+}
+
+// Redraws the drawer in place, keeping its scroll position.
+function paintDrawer() {
+  if (!drawerEl) return;
+  const old = drawerEl.querySelector('.drawer');
+  const top = old ? old.scrollTop : 0;
+  drawerEl.innerHTML = drawerHtml();
+  bindDrawer();
+  const fresh = drawerEl.querySelector('.drawer');
+  if (fresh && top) fresh.scrollTop = top;
+}
+
+function openDrawer() {
+  if (drawerEl) { paintDrawer(); return; }
+  drawerEl = document.createElement('div');
+  drawerEl.className = 'drawerwrap';
+  // Taps inside the drawer do not reach the screen's own listener, so the drawer handles the ones it needs.
+  drawerEl.onclick = e => {
+    if (e.target === drawerEl || e.target.closest('[data-close]')) return closeDrawer();
+    const la = e.target.closest('[data-after]');
+    if (la) setAutoLock(Number(la.dataset.after));
+  };
+  document.body.appendChild(drawerEl);
+  paintDrawer();
+}
+
+function closeDrawer() {
+  if (drawerEl) drawerEl.remove();
+  drawerEl = null;
+}
+
+// The dot on the menu button: green when synced, amber when sync is off, red when it needs attention.
+function paintMenuDot() {
+  const b = $('#menuBtn');
+  if (!b) return;
+  const state = syncInfo.state === 'error' || syncInfo.state === 'needs-passphrase' ? 'err' : syncConnected() ? 'ok' : 'warn';
+  b.className = 'menubtn ' + state;
 }
 
 /* ---------- PIN lock ---------- */
@@ -476,6 +526,7 @@ function syncText() {
 function setSyncStatus() {
   const el = $('#syncStatus');
   if (el) el.textContent = syncText();
+  paintMenuDot();
 }
 
 // Puts the merged copy in place without queuing another sync.
@@ -540,20 +591,20 @@ async function handleOAuthReturn() {
   if (!q.has('code') && !q.has('error')) return;
   const pending = sync.pending;
   history.replaceState(null, '', location.pathname);
-  if (q.get('error')) { syncInfo = { state: 'error', error: 'Dropbox sign-in was cancelled.', info: null }; backupOpen = true; draw(); return; }
+  if (q.get('error')) { syncInfo = { state: 'error', error: 'Dropbox sign-in was cancelled.', info: null }; openDrawer(); return; }
   if (!pending || pending.state !== q.get('state')) {
-    syncInfo = { state: 'error', error: 'That sign-in did not match. Please try again.', info: null }; backupOpen = true; draw(); return;
+    syncInfo = { state: 'error', error: 'That sign-in did not match. Please try again.', info: null }; openDrawer(); return;
   }
   try {
     await dropboxClient().exchangeCode(q.get('code'), pending.verifier);
     if (pending.keyB64) { sync.keyB64 = pending.keyB64; sync.enc = pending.enc; }
     delete sync.pending;
     saveSync();
-    tab = 'home'; backupOpen = true; draw();
+    openDrawer();
+    draw();
   } catch (e) {
     syncInfo = { state: 'error', error: (e && e.message) || 'Dropbox sign-in failed', info: null };
-    backupOpen = true;
-    draw();
+    openDrawer();
   }
 }
 
@@ -578,12 +629,7 @@ function disconnectDropbox() {
   draw();
 }
 
-function openSyncSection() {
-  backupOpen = true;
-  draw();
-  const el = $('#syncFold');
-  if (el && el.scrollIntoView) el.scrollIntoView();
-}
+const openSyncSection = () => openDrawer();
 
 function syncBody() {
   if (!sync.appKey) {
@@ -690,7 +736,7 @@ async function buildBackup() {
 }
 
 async function prepareBackup() {
-  preparing = true; backupOpen = true; draw();
+  preparing = true; draw();
   try { prepared = await buildBackup(); } catch { alert('Could not build the backup.'); }
   preparing = false;
   draw();
@@ -759,10 +805,8 @@ function renderEating() {
     ${L.SLOTS.map(([k, n]) => slotRow(k, n)).join('')}
     <p class="note">Breakfast, lunch and dinner marked on plan count toward meals on plan: <b>${d.meals ?? 0} of 3</b>. A snack is just written down.</p>
   </div>
-  <div class="card"><h2>Numbers</h2>
-    <label>Just count the meals on plan instead</label>${scale('meals', d.meals, 3, 0)}
-    ${stepRow('\u{1F4A7}', 'Water (glasses)', 'water', d, { step: 1 })}
-    ${stepRow('\u{1F969}', 'Protein (grams, optional)', 'protein', d, { step: 10, unit: 'g' })}
+  <div class="card"><h2>Quick count</h2>
+    <label>Not writing meals down? Just count the ones on plan</label>${scale('meals', d.meals, 3, 0)}
   </div>
   ${weekCard('eating', t, ['eatingDays'])}
   ${streakCard('Eating 2+ meals on plan', x => (x.meals || 0) >= 2)}
@@ -865,14 +909,14 @@ function drawChart() {
 /* ---------- export and import ---------- */
 function csv() {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', n = v => v ?? '';
-  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,meals_on_plan,breakfast,lunch,dinner,snack,water,protein,career_minutes,topic,problems_solved,applications,interviews,career_step,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
+  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,meals_on_plan,breakfast,lunch,dinner,snack,career_minutes,topic,problems_solved,applications,interviews,career_step,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
   const slot = (d, k) => q(d.eat && d.eat[k] && d.eat[k].text ? d.eat[k].text + (d.eat[k].ok === false ? ' (off plan)' : '') : '');
   const rows = Object.keys(db.days).sort().map(k => {
     const d = db.days[k];
     return [k, d.rating || '', n(d.mood), n(d.energy), q(d.win), d.morning ? 1 : '', n(d.readMin), n(d.medMin), n(d.runKm), n(d.sleep),
       d.smoked || '', n(d.smokeN), d.drank || '', n(d.drinkN),
       d.workout || '', q(d.wtype), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote),
-      n(d.meals), slot(d, 'breakfast'), slot(d, 'lunch'), slot(d, 'dinner'), slot(d, 'snack'), n(d.water), n(d.protein),
+      n(d.meals), slot(d, 'breakfast'), slot(d, 'lunch'), slot(d, 'dinner'), slot(d, 'snack'),
       n(d.careerMin), q(d.topic), n(d.problems), n(d.apps), n(d.interviews), q(d.careerStep),
       q(d.q1), q(d.q2), q(d.q3), q(d.q4), q(d.journal), photoIds(k).length].join(',');
   });
@@ -1069,7 +1113,7 @@ function flip(sw) {
 
 /* ---------- events ---------- */
 const SCREENS = { home: renderHome, workout: renderWorkout, eating: renderEating, career: renderCareer, motivation: renderMotivation };
-function draw() { SCREENS[tab](); hydratePhotos(); }
+function draw() { SCREENS[tab](); hydratePhotos(); paintDrawer(); paintMenuDot(); }
 
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -1111,8 +1155,6 @@ view.addEventListener('click', e => {
   if (stp) return bump(stp);
   const sw = e.target.closest('[data-toggle]');
   if (sw) return flip(sw);
-  const la = e.target.closest('[data-after]');
-  if (la) return setAutoLock(Number(la.dataset.after));
   const wk = e.target.closest('[data-weeks]');
   if (wk) { matrixWeeks = Number(wk.dataset.weeks); return draw(); }
   const addex = e.target.closest('[data-addex]');
@@ -1183,6 +1225,8 @@ document.querySelector('nav').addEventListener('click', e => {
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+const menuBtn = $('#menuBtn');
+if (menuBtn) menuBtn.onclick = () => openDrawer();
 if (lockCfg()) lockApp();
 render();
 handleOAuthReturn().then(() => { if (syncConnected()) doSync(); });

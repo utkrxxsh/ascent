@@ -55,7 +55,6 @@ def main(path):
         "workout done": workout,
         "career minutes": series("career_minutes"),
         "meals on plan": series("meals_on_plan"),
-        "water": series("water"),
         "sleep hours": series("sleep_hours"),
         "morning exercise": blank_miss([1.0 if (rows[d].get("morning_exercise") or "") == "1" else None for d in days]),
         "reading minutes": blank_miss(series("reading_min")),
@@ -65,7 +64,6 @@ def main(path):
         "smoked": yes_no("smoked"),
         "workout minutes": series("workout_minutes"),
         "workout effort": series("workout_effort"),
-        "protein (g)": series("protein"),
         "problems solved": series("problems_solved"),
     }
     print("Correlation with NEXT-day mood and energy (needs 8+ paired days):")

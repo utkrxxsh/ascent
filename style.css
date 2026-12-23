@@ -212,3 +212,16 @@ label.check input{width:20px;height:20px;margin-top:2px;flex:0 0 20px}
 .keypad button:active{background:var(--ac);color:var(--ink)}
 .linkbtn{background:none;border:0;color:var(--mut);font-size:14px;padding:12px;text-decoration:underline}
 .hide{display:none}
+.topbar{position:sticky;top:0;z-index:4;display:flex;justify-content:space-between;align-items:center;max-width:560px;margin:0 auto;padding:6px 16px 2px;background:linear-gradient(var(--bg) 65%,transparent)}
+.brandname{font-weight:800;letter-spacing:.06em;color:var(--ac);font-size:15px;text-transform:uppercase}
+.menubtn{position:relative;width:44px;height:40px;border-radius:12px;border:1px solid var(--bd);background:#16222d;color:var(--tx);font-size:20px;padding:0}
+.menubtn i{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:#8aa0b2;border:2px solid #16222d}
+.menubtn.ok i{background:#4ade80}
+.menubtn.warn i{background:#f0b84a}
+.menubtn.err i{background:#f06a7a}
+.drawerwrap{position:fixed;inset:0;z-index:50;background:rgba(5,10,16,.62);display:flex;justify-content:flex-end}
+.drawer{width:min(92vw,400px);height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--bg);border-left:1px solid var(--bd);padding:calc(12px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));animation:slidein .25s ease-out}
+@keyframes slidein{from{transform:translateX(100%)}}
+.dhead{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px}
+.dhead h2{margin:0;font-size:16px;text-transform:none;letter-spacing:0;color:var(--tx)}
+.dhead .chip{flex:0 0 44px;font-size:24px;padding:4px 0;line-height:1}

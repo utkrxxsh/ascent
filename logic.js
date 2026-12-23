@@ -261,8 +261,6 @@
         const s = d.eat && d.eat[k];
         if (s && s.text) out.push(`${name}: ${s.text}${s.ok === false ? ' (off plan)' : ''}`);
       });
-      if (d.water) out.push(`${d.water} glasses of water`);
-      if (d.protein) out.push(`${d.protein} g protein`);
     } else if (domain === 'habits') {
       if (d.morning) out.push('Morning exercise');
       if (d.readMin) out.push(`Read ${d.readMin} min`);
@@ -303,8 +301,7 @@
         ['Planned rest days', list.filter(d => d.workout === 'rest').length], ['Skipped', list.filter(d => d.workout === 'skip').length]];
     }
     if (domain === 'eating') {
-      return [['Days with 2+ meals on plan', list.filter(d => (d.meals || 0) >= 2).length], ['Average meals on plan', mean(d => d.meals)],
-        ['Average water (glasses)', mean(d => d.water)], ['Average protein (g)', mean(d => d.protein)]];
+      return [['Days with 2+ meals on plan', list.filter(d => (d.meals || 0) >= 2).length], ['Average meals on plan', mean(d => d.meals)]];
     }
     if (domain === 'habits') {
       return [['Morning exercise days', list.filter(d => d.morning).length], ['Reading minutes', sum(d => d.readMin)],

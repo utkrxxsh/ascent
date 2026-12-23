@@ -7,11 +7,12 @@ Plain HTML, CSS and JavaScript with no build step. It works offline, and entries
 
 Five tabs. Every tab has day arrows, so you can open and fix any past day.
 
+- **Menu (top right):** a side drawer with Sync with Dropbox, App lock and Manual backup, kept off the Home screen. The dot on the button is green when synced, amber when sync is off and red when it needs attention.
 - **Home:** a progress ring for the day's habits, then tap-to-log habit rows: morning exercise (switch), reading, meditation, running and sleep (steppers), and yes or no questions for smoking and alcohol, each with an optional count. Below that: a day rating, tiles for each area, the **habit heatmap**, a month calendar, weekly goal bars, every logged day and backup.
 - **Habit heatmap:** one strip per habit (morning exercise, reading, workout, meditation, running, healthy eating, sleep, smoke-free, alcohol-free) over 2, 4, 8 or 12 weeks, with how often you did it and the current streak. Darker is better. Grey means nothing was recorded.
 - **Calendar:** a marker per day (good, okay or hard; workout done, rest or skipped; journal; photo; dashed border when nothing was logged). Tap a day to see everything from it.
 - **Workout:** done, rest or skipped, type, minutes, effort and notes. Log the exact exercises by name (no weights or reps), with one-tap re-add. Post-workout photos for each day and a gallery.
-- **Eating:** breakfast, lunch, dinner and snack with what you ate and whether it was on plan (meals on plan is counted for you), water and protein.
+- **Eating:** breakfast, lunch, dinner and snack with what you ate and whether it was on plan (meals on plan is counted for you).
 - **Career:** focus minutes, practice problems, applications, interviews, what you studied and a next step.
 - **Motivation:** mood faces, energy, an overall day rating, a daily win, a four question journal, your why, weekly goals, a weekly review and a 28-day mood and energy chart.
 - Forgiving streaks: one missed day never breaks a streak, two in a row do.
@@ -50,4 +51,4 @@ Bump `V` in `sw.js` whenever a cached file changes so installed copies refresh.
 2. At dropbox.com/developers/apps choose Create app, then Scoped access, then App folder, and name it anything.
 3. On the Permissions tab tick `files.content.write` and `files.content.read`, then Submit.
 4. On the Settings tab add the redirect URI shown in the app (for the hosted copy it is `https://utkrxxsh.github.io/ascent/`, with the final slash), and copy the App key.
-5. In the app, open Home, then Sync and backup, paste the App key, and choose Connect Dropbox.
+5. In the app, tap the menu button at the top right, paste the App key under Sync with Dropbox, and choose Connect Dropbox.
