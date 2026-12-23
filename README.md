@@ -5,14 +5,14 @@ Plain HTML, CSS and JavaScript with no build step. It works offline, and entries
 
 ## Features
 
-- Two-minute daily check-in: mood, energy, urge to reach out, one line, career minutes and applications, workout, meals.
-- Forgiving streaks: one missed day never breaks a streak, two in a row do. Current and best are shown.
-- Weekly goals you set yourself (workouts, focus hours, applications, days eating on plan), with progress bars on Arc and a one-line summary on Today.
-- A "my why" note shown on the Today tab.
-- History tab: every day with what you logged, newest first. Tap a day to open it, fill in a missed day or fix one. Arrows on the Today screen step through days.
-- Last 12 weeks heatmap for workout, career, eating and mood.
-- Pause button: a two-minute timer and a place to write a message instead of sending it. Logs whether you held off.
-- Weekly review with an auto summary and one focus, which shows on the Today tab.
+Five tabs. Every tab has day arrows, so you can open and fix any past day.
+
+- **Home:** today at a glance (one tile per area), weekly goal bars, every logged day newest first, and backup.
+- **Workout:** done, rest or skipped, type, minutes, effort, body weight and notes. Week totals, streak, 12-week heatmap and recent workouts.
+- **Eating:** breakfast, lunch, dinner and snack with what you ate and whether it was on plan (meals on plan is counted for you), water and protein. Week stats, streak and heatmap.
+- **Career:** focus minutes, what you studied, practice problems, applications, interviews and a next step. Week stats, streak and heatmap.
+- **Motivation:** mood, energy, a daily win, a one-line journal, your why, weekly goals you set yourself, a weekly review and a 28-day mood and energy chart.
+- Forgiving streaks: one missed day never breaks a streak, two in a row do.
 - Export a JSON backup or a CSV (one row per day) and import a backup.
 
 ## Files

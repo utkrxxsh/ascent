@@ -75,14 +75,46 @@ test('weekSummary', () => {
   assert.strictEqual(L.weekSummary({}, [], '2026-12-21', T).mood, null);
 });
 
-test('describeDay lists what was logged, in order', () => {
-  const d = { mood: 4, energy: 3, careerMin: 45, apps: 1, workout: 'done', wtype: 'Gym', meals: 2, water: 6 };
-  assert.deepStrictEqual(L.describeDay(d, [{ held: true }, { held: false }]), [
-    'Mood 4', 'Energy 3', '45 min focus', '1 application', 'Workout done (Gym)',
-    '2 of 3 meals on plan', '6 glasses of water', '2 pauses, 1 held off',
+test('describeDay lists what was logged by domain, in order', () => {
+  const d = { mood: 4, energy: 3, win: 'Shipped it', workout: 'done', wtype: 'Gym', wMin: 50, wInt: 4, meals: 2, water: 6, protein: 90, careerMin: 45, topic: 'Graphs', problems: 2, apps: 1, interviews: 1 };
+  assert.deepStrictEqual(L.describeDay(d), [
+    'Mood 4', 'Energy 3', 'Win: Shipped it',
+    'Workout done (Gym)', '50 min', 'Effort 4 of 5',
+    '2 of 3 meals on plan', '6 glasses of water', '90 g protein',
+    '45 min focus', 'Studied: Graphs', '2 problems solved', '1 application', '1 interview',
   ]);
-  assert.deepStrictEqual(L.describeDay({ workout: 'rest', careerMin: 0, meals: 0 }, []), ['0 min focus', 'Planned rest', '0 of 3 meals on plan']);
-  assert.deepStrictEqual(L.describeDay(undefined, []), []);
+  assert.deepStrictEqual(L.describeDay({ workout: 'rest', careerMin: 0, meals: 0 }), ['Planned rest', '0 of 3 meals on plan', '0 min focus']);
+  assert.deepStrictEqual(L.describeDay(undefined), []);
+});
+
+test('describeDomain shows meal text and flags off-plan meals', () => {
+  const d = { eat: { breakfast: { text: 'Eggs', ok: true }, snack: { text: 'Chips', ok: false }, lunch: { ok: true } } };
+  assert.deepStrictEqual(L.describeDomain(d, 'eating'), ['Breakfast: Eggs', 'Snack: Chips (off plan)']);
+});
+
+test('mealsFromEat counts on-plan breakfast, lunch and dinner only', () => {
+  assert.strictEqual(L.mealsFromEat(undefined), undefined);
+  assert.strictEqual(L.mealsFromEat({ snack: { ok: true } }), undefined);
+  assert.strictEqual(L.mealsFromEat({ breakfast: { ok: true }, lunch: { ok: false }, snack: { ok: true } }), 1);
+  assert.strictEqual(L.mealsFromEat({ breakfast: { ok: true }, lunch: { ok: true }, dinner: { ok: true } }), 3);
+});
+
+test('weekFacts per domain counts this week only', () => {
+  const days = {
+    '2026-12-21': { workout: 'done', wMin: 40, wInt: 4, meals: 3, water: 8, careerMin: 60, problems: 2, mood: 4, win: 'x' },
+    '2026-12-22': { workout: 'done', wMin: 20, wInt: 2, meals: 1, careerMin: 0, apps: 2, interviews: 1, mood: 2 },
+    '2026-12-14': { workout: 'done', wMin: 999 },
+  };
+  const f = (dom) => Object.fromEntries(L.weekFacts(days, '2026-12-21', T, dom));
+  assert.deepStrictEqual(f('workout'), { Sessions: 2, Minutes: 60, 'Average effort': 3, 'Planned rest days': 0, Skipped: 0 });
+  assert.strictEqual(f('eating')['Days with 2+ meals on plan'], 1);
+  assert.strictEqual(f('eating')['Average meals on plan'], 2);
+  assert.strictEqual(f('eating')['Average protein (g)'], '-');
+  assert.strictEqual(f('career')['Days studied'], 1);
+  assert.strictEqual(f('career')['Problems solved'], 2);
+  assert.strictEqual(f('career').Interviews, 1);
+  assert.strictEqual(f('mood')['Average mood'], 3);
+  assert.strictEqual(f('mood')['Wins noted'], 1);
 });
 
 test('historyDates runs from today backwards', () => {

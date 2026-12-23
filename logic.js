@@ -96,23 +96,79 @@
     }));
   }
 
-  // Short plain-text facts about one day, in a fixed order. Empty when nothing was logged.
-  function describeDay(d, dayUrges) {
+  const DOMAINS = ['mood', 'workout', 'eating', 'career'];
+  const SLOTS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snack', 'Snack']];
+
+  // Meals on plan, counted from the breakfast, lunch and dinner entries the user marked on plan.
+  // Returns undefined when none of the three has been marked, so a hand-entered count is kept.
+  function mealsFromEat(eat) {
+    if (!eat) return undefined;
+    const three = ['breakfast', 'lunch', 'dinner'].map(s => eat[s] && eat[s].ok);
+    if (three.every(v => v === undefined)) return undefined;
+    return three.filter(v => v === true).length;
+  }
+
+  // Short plain-text facts about one domain of one day. Empty when nothing was logged there.
+  function describeDomain(d, domain) {
     const out = [];
-    if (!d) d = {};
-    if (d.mood) out.push(`Mood ${d.mood}`);
-    if (d.energy) out.push(`Energy ${d.energy}`);
-    if (d.careerMin !== undefined) out.push(`${d.careerMin} min focus`);
-    if (d.apps) out.push(`${d.apps} application${d.apps === 1 ? '' : 's'}`);
-    if (d.workout) {
-      const name = { done: 'Workout done', rest: 'Planned rest', skip: 'Workout skipped' }[d.workout];
-      out.push(d.wtype ? `${name} (${d.wtype})` : name);
+    if (!d) return out;
+    if (domain === 'mood') {
+      if (d.mood) out.push(`Mood ${d.mood}`);
+      if (d.energy) out.push(`Energy ${d.energy}`);
+      if (d.win) out.push(`Win: ${d.win}`);
+    } else if (domain === 'workout') {
+      if (d.workout) {
+        const name = { done: 'Workout done', rest: 'Planned rest', skip: 'Workout skipped' }[d.workout];
+        out.push(d.wtype ? `${name} (${d.wtype})` : name);
+      }
+      if (d.wMin) out.push(`${d.wMin} min`);
+      if (d.wInt) out.push(`Effort ${d.wInt} of 5`);
+      if (d.weight) out.push(`${d.weight} kg`);
+      if (d.wNote) out.push(d.wNote);
+    } else if (domain === 'eating') {
+      if (d.meals !== undefined) out.push(`${d.meals} of 3 meals on plan`);
+      SLOTS.forEach(([k, name]) => {
+        const s = d.eat && d.eat[k];
+        if (s && s.text) out.push(`${name}: ${s.text}${s.ok === false ? ' (off plan)' : ''}`);
+      });
+      if (d.water) out.push(`${d.water} glasses of water`);
+      if (d.protein) out.push(`${d.protein} g protein`);
+    } else if (domain === 'career') {
+      if (d.careerMin !== undefined) out.push(`${d.careerMin} min focus`);
+      if (d.topic) out.push(`Studied: ${d.topic}`);
+      if (d.problems) out.push(`${d.problems} problem${d.problems === 1 ? '' : 's'} solved`);
+      if (d.apps) out.push(`${d.apps} application${d.apps === 1 ? '' : 's'}`);
+      if (d.interviews) out.push(`${d.interviews} interview${d.interviews === 1 ? '' : 's'}`);
+      if (d.careerStep) out.push(`Next: ${d.careerStep}`);
     }
-    if (d.meals !== undefined) out.push(`${d.meals} of 3 meals on plan`);
-    if (d.water) out.push(`${d.water} glasses of water`);
-    const u = dayUrges || [];
-    if (u.length) out.push(`${u.length} pause${u.length === 1 ? '' : 's'}, ${u.filter(x => x.held).length} held off`);
     return out;
+  }
+
+  // Everything logged for the day, all domains, in a fixed order.
+  function describeDay(d) {
+    return DOMAINS.reduce((a, k) => a.concat(describeDomain(d, k)), []);
+  }
+
+  // Label and value pairs for the week starting at `monday`, counting days up to today.
+  function weekFacts(days, monday, today, domain) {
+    const list = [];
+    for (let i = 0; i < 7; i++) { const k = shift(monday, i); if (k <= today && days[k]) list.push(days[k]); }
+    const sum = f => list.reduce((a, d) => a + (f(d) || 0), 0);
+    const mean = f => { const v = list.map(f).filter(x => x); return v.length ? Math.round(avg(v) * 10) / 10 : '-'; };
+    if (domain === 'workout') {
+      return [['Sessions', list.filter(d => d.workout === 'done').length], ['Minutes', sum(d => d.wMin)],
+        ['Average effort', mean(d => d.wInt)], ['Planned rest days', list.filter(d => d.workout === 'rest').length],
+        ['Skipped', list.filter(d => d.workout === 'skip').length]];
+    }
+    if (domain === 'eating') {
+      return [['Days with 2+ meals on plan', list.filter(d => (d.meals || 0) >= 2).length], ['Average meals on plan', mean(d => d.meals)],
+        ['Average water (glasses)', mean(d => d.water)], ['Average protein (g)', mean(d => d.protein)]];
+    }
+    if (domain === 'career') {
+      return [['Focus minutes', sum(d => d.careerMin)], ['Days studied', list.filter(d => (d.careerMin || 0) > 0).length],
+        ['Problems solved', sum(d => d.problems)], ['Applications', sum(d => d.apps)], ['Interviews', sum(d => d.interviews)]];
+    }
+    return [['Average mood', mean(d => d.mood)], ['Average energy', mean(d => d.energy)], ['Wins noted', list.filter(d => d.win).length]];
   }
 
   // Dates from today back `count` days, then extended to the oldest logged day within `count`.
@@ -122,5 +178,8 @@
     return out;
   }
 
-  return { iso, shift, mondayOf, avg, streakInfo, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS, LEVELS, describeDay, historyDates };
+  return {
+    iso, shift, mondayOf, avg, streakInfo, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS,
+    LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
+  };
 });

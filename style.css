@@ -61,3 +61,13 @@ input[type=date]{width:100%;padding:11px;border-radius:10px;border:1px solid var
 .hhead{display:flex;justify-content:space-between;gap:8px;margin:0 0 4px}
 .hist .jl{margin-top:6px;color:var(--tx);border-left:3px solid var(--ac);padding-left:10px}
 nav button{font-size:14px}
+nav button{font-size:12px;padding:10px 2px}
+.row.wrap{flex-wrap:wrap}
+.row.wrap button{flex:1 1 30%}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+.tile{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;cursor:pointer;min-height:92px}
+.tile.empty{opacity:.7}
+.tile h3{margin:0 0 6px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--ac)}
+.tile:focus-visible{outline:2px solid var(--ac)}
+.slot{margin:0 0 12px}
+.slot input{margin:0 0 6px}

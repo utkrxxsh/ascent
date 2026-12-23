@@ -48,8 +48,10 @@ def main(path):
         "career minutes": series("career_minutes"),
         "meals on plan": series("meals_on_plan"),
         "water": series("water"),
-        "urge to reach out": series("urge"),
-        "pauses (urge events)": series("urge_events"),
+        "workout minutes": series("workout_minutes"),
+        "workout effort": series("workout_effort"),
+        "protein (g)": series("protein"),
+        "problems solved": series("problems_solved"),
     }
     print("Correlation with NEXT-day mood and energy (needs 8+ paired days):")
     for name, xs in drivers.items():
