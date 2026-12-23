@@ -3,6 +3,7 @@ const L = window.AscentLogic;
 const P = window.AscentPhotos;
 const Z = window.AscentZip;
 const SY = window.AscentSync;
+const LK = window.AscentLock;
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let tab = 'home';
@@ -261,7 +262,8 @@ function renderHome() {
         ${f.length ? `<div>${f.map(esc).join(' &middot; ')}</div>` : '<div class="note">Nothing logged. Tap to add.</div>'}</article>`;
     }).join('')}
     ${more ? '<button class="btn alt" id="moreHistory">Show older days</button>' : ''}`, false)}
-  ${fold('Sync and backup', backupBody(), backupOpen || !!prepared || preparing || syncInfo.state === 'needs-passphrase', 'syncFold')}`;
+  ${fold('Sync and backup', backupBody(), backupOpen || !!prepared || preparing || syncInfo.state === 'needs-passphrase', 'syncFold')}
+  ${fold('App lock', lockBody(), false)}`;
   $('#csv').onclick = () => download(`ascent-${today()}.csv`, csv(), 'text/csv');
   $('#imp').onclick = () => $('#file').click();
   $('#file').onchange = async e => {
@@ -272,6 +274,7 @@ function renderHome() {
     if (el) el.onclick = () => fn();
   });
   bindSync();
+  bindLock();
   $('#persist').onclick = () => askPersist();
   updateStorageStatus();
 }
@@ -318,6 +321,129 @@ function backupBody() {
     <h3>Storage on this phone</h3>
     <p class="note" id="storageStatus">Checking&hellip;</p>
     <button class="btn alt" id="persist">Ask Safari to keep my data</button>`;
+}
+
+/* ---------- PIN lock ---------- */
+// A screen lock for the app. It keeps people who pick up your unlocked phone out of your entries.
+// It is not encryption: the iPhone passcode and the Dropbox passphrase do that work.
+const LOCK_KEY = 'ascent-lock-v1';
+const lockCfg = () => JSON.parse(localStorage.getItem(LOCK_KEY) || 'null');
+const saveLock = c => localStorage.setItem(LOCK_KEY, JSON.stringify(c));
+let lockOverlay = null, lockEntry = '', lockMsg = '', hiddenAt = 0;
+
+function lockHtml() {
+  const cfg = lockCfg() || { len: 4 };
+  const dots = Array.from({ length: cfg.len }, (_, i) => `<i class="${i < lockEntry.length ? 'on' : ''}"></i>`).join('');
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del']
+    .map(k => (k === '' ? '<span></span>' : `<button data-k="${k}" aria-label="${k === 'del' ? 'Delete' : k}">${k === 'del' ? '&#9003;' : k}</button>`)).join('');
+  return `<div class="lockbox"><h2>Ascent</h2><p class="note">Enter your PIN</p>
+    <div class="pindots" aria-live="polite">${dots}</div>
+    <p class="problem${lockMsg ? '' : ' hide'}">${esc(lockMsg)}</p>
+    <div class="keypad">${keys}</div>
+    <button class="linkbtn" data-k="forgot">Forgot PIN?</button></div>`;
+}
+const paintLock = () => { if (lockOverlay) lockOverlay.innerHTML = lockHtml(); };
+
+function lockApp() {
+  if (lockOverlay || !lockCfg()) return;
+  lockEntry = ''; lockMsg = '';
+  lockOverlay = document.createElement('div');
+  lockOverlay.className = 'lockscreen';
+  lockOverlay.setAttribute('role', 'dialog');
+  lockOverlay.setAttribute('aria-modal', 'true');
+  lockOverlay.setAttribute('aria-label', 'Enter your PIN');
+  lockOverlay.onclick = e => { const b = e.target.closest('[data-k]'); if (b) pressKey(b.dataset.k); };
+  document.body.appendChild(lockOverlay);
+  paintLock();
+}
+
+function unlockApp() {
+  if (lockOverlay) lockOverlay.remove();
+  lockOverlay = null; lockEntry = ''; lockMsg = '';
+}
+
+async function pressKey(k) {
+  if (k === 'forgot') return forgotPin();
+  const cfg = lockCfg();
+  if (!cfg) return unlockApp();
+  const wait = (cfg.until || 0) - Date.now();
+  if (wait > 0) { lockMsg = `Too many tries. Try again in ${Math.ceil(wait / 1000)} seconds.`; return paintLock(); }
+  if (k === 'del') lockEntry = lockEntry.slice(0, -1);
+  else if (lockEntry.length < cfg.len) lockEntry += k;
+  lockMsg = '';
+  if (lockEntry.length < cfg.len) return paintLock();
+  const entered = lockEntry;
+  lockEntry = '';
+  if (await LK.verify(entered, cfg)) { cfg.fails = 0; cfg.until = 0; saveLock(cfg); return unlockApp(); }
+  cfg.fails = (cfg.fails || 0) + 1;
+  const delay = LK.delayFor(cfg.fails);
+  cfg.until = delay ? Date.now() + delay : 0;
+  saveLock(cfg);
+  const left = 5 - cfg.fails;
+  lockMsg = delay ? `Too many tries. Try again in ${Math.ceil(delay / 1000)} seconds.` : `Wrong PIN. ${left} ${left === 1 ? 'try' : 'tries'} left before a short wait.`;
+  paintLock();
+}
+
+// There is no way round the PIN, on purpose. The only way out is to erase this phone's copy,
+// including the Dropbox sign-in, so a lost PIN cannot be used to read anything.
+async function forgotPin() {
+  if (!confirm('Erase everything on this phone and start fresh? Your entries, photos and Dropbox sign-in are removed from this phone. Whatever is already in Dropbox stays there, and you can bring it back by signing in again.')) return;
+  if (!confirm('Last check. This cannot be undone on this phone.')) return;
+  for (const ids of Object.values(db.photos)) for (const id of ids) await P.remove(id);
+  [KEY, SYNC_KEY, LOCK_KEY].forEach(k => localStorage.removeItem(k));
+  location.reload();
+}
+
+async function setPin() {
+  const a = $('#lkPin').value, b = $('#lkPin2').value;
+  if (!LK.validPin(a)) { alert('Use 4 to 8 digits.'); return; }
+  if (a !== b) { alert('The two PINs do not match.'); return; }
+  saveLock(await LK.makeLock(a));
+  alert('PIN lock is on. It asks for your PIN the next time you open the app, or tap Lock now.');
+  draw();
+}
+
+async function removePin() {
+  const cfg = lockCfg();
+  if (!cfg) return;
+  if (!(await LK.verify($('#lkCurrent').value, cfg))) { alert('That is not your current PIN.'); return; }
+  localStorage.removeItem(LOCK_KEY);
+  draw();
+}
+
+function setAutoLock(seconds) {
+  const cfg = lockCfg();
+  if (!cfg) return;
+  cfg.after = seconds; saveLock(cfg); draw();
+}
+
+function lockBody() {
+  const cfg = lockCfg();
+  if (!cfg) {
+    return `<p class="note">A PIN screen when you open the app and after it has been in the background. It keeps people who pick up your unlocked phone out of your entries. It is not encryption: the iPhone passcode and your Dropbox passphrase do that work.</p>
+      <label for="lkPin">New PIN (4 to 8 digits)</label>
+      <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="lkPin" autocomplete="off">
+      <label for="lkPin2">Type it again</label>
+      <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="lkPin2" autocomplete="off">
+      <button class="btn" id="lkSet">Turn on PIN lock</button>`;
+  }
+  const opts = [[0, 'Right away'], [60, 'After 1 min'], [300, 'After 5 min']];
+  return `<p><b>PIN lock is on.</b></p>
+    <label>Ask for the PIN when the app comes back from the background</label>
+    <div class="row">${opts.map(([s, t]) => `<button data-after="${s}" class="${(cfg.after ?? 60) === s ? 'sel' : ''}">${t}</button>`).join('')}</div>
+    <p class="note">Right away also locks while you pick a photo, because choosing one leaves the app for a moment.</p>
+    <button class="btn" id="lkNow">Lock now</button>
+    <label for="lkCurrent">To turn it off, enter your current PIN</label>
+    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" id="lkCurrent" autocomplete="off">
+    <button class="btn alt" id="lkRemove">Turn off PIN lock</button>
+    <p class="note">If you forget the PIN, the only way in is to erase this phone's copy from the lock screen and bring your data back from Dropbox.</p>`;
+}
+
+function bindLock() {
+  [['lkSet', setPin], ['lkRemove', removePin], ['lkNow', lockApp]].forEach(([id, fn]) => {
+    const el = $('#' + id);
+    if (el) el.onclick = () => fn();
+  });
 }
 
 /* ---------- Dropbox sync ---------- */
@@ -985,6 +1111,8 @@ view.addEventListener('click', e => {
   if (stp) return bump(stp);
   const sw = e.target.closest('[data-toggle]');
   if (sw) return flip(sw);
+  const la = e.target.closest('[data-after]');
+  if (la) return setAutoLock(Number(la.dataset.after));
   const wk = e.target.closest('[data-weeks]');
   if (wk) { matrixWeeks = Number(wk.dataset.weeks); return draw(); }
   const addex = e.target.closest('[data-addex]');
@@ -1055,9 +1183,19 @@ document.querySelector('nav').addEventListener('click', e => {
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if (lockCfg()) lockApp();
 render();
 handleOAuthReturn().then(() => { if (syncConnected()) doSync(); });
 if (typeof document.addEventListener === 'function') {
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && syncConnected()) doSync(); });
+  document.addEventListener('visibilitychange', () => {
+    const c = lockCfg();
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      if (c && c.after === 0) lockApp();
+      return;
+    }
+    if (c && hiddenAt && Date.now() - hiddenAt >= (c.after ?? 60) * 1000) lockApp();
+    if (syncConnected()) doSync();
+  });
 }
 if (typeof window.addEventListener === 'function') window.addEventListener('online', () => { if (syncConnected()) scheduleSync(500); });

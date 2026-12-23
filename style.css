@@ -201,3 +201,14 @@ code.uri{display:block;margin:6px 0;padding:8px 10px;border-radius:10px;backgrou
 label.check{display:flex;gap:10px;align-items:flex-start;color:var(--tx);font-size:14px}
 label.check input{width:20px;height:20px;margin-top:2px;flex:0 0 20px}
 .problem{color:#ffb4bd;background:#3a1d24;border:1px solid #8a3b48;border-radius:10px;padding:8px 10px;font-size:14px}
+.lockscreen{position:fixed;inset:0;z-index:100;background:radial-gradient(900px 500px at 50% -100px,#17323a 0,#0d141c 70%),#0d141c;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+.lockbox{width:min(320px,100%);text-align:center}
+.lockbox h2{font-size:22px;margin:0 0 4px;color:var(--tx);letter-spacing:0;text-transform:none}
+.pindots{display:flex;justify-content:center;gap:14px;margin:18px 0 12px;min-height:16px}
+.pindots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--mut);display:block;transition:background .15s,transform .15s}
+.pindots i.on{background:var(--ac);border-color:var(--ac);transform:scale(1.15)}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px auto 8px;max-width:280px}
+.keypad button{aspect-ratio:1;border-radius:50%;border:1px solid var(--bd);background:#16222d;color:var(--tx);font-size:26px;padding:0}
+.keypad button:active{background:var(--ac);color:var(--ink)}
+.linkbtn{background:none;border:0;color:var(--mut);font-size:14px;padding:12px;text-decoration:underline}
+.hide{display:none}

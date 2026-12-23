@@ -16,6 +16,8 @@ Five tabs. Every tab has day arrows, so you can open and fix any past day.
 - **Motivation:** mood faces, energy, an overall day rating, a daily win, a four question journal, your why, weekly goals, a weekly review and a 28-day mood and energy chart.
 - Forgiving streaks: one missed day never breaks a streak, two in a row do.
 - **Dropbox sync:** entries, settings, goals, reviews and photos sync to your own Dropbox by themselves a few seconds after each change, and are pulled whenever you open the app. A new phone signs in once and everything comes back. The journal answers, win, why and review text can be encrypted on the phone with a passphrase before they upload, so Dropbox only holds ciphertext for them. Numbers and photos are not encrypted. If two phones edit the same day, the newer edit wins. Sign-in uses Dropbox's PKCE flow, so no secret is stored anywhere, and the app only sees its own App folder.
+- **PIN lock:** an optional 4 to 8 digit PIN on opening the app and when it returns from the background (right away, after 1 minute or after 5). The PIN is stored only as a salted hash. Five wrong tries start a wait that grows with each miss. It keeps people who pick up your unlocked phone out of your entries. It is a screen lock, not encryption. A forgotten PIN has no bypass: the lock screen can erase this phone's copy, including the Dropbox sign-in, and you bring your data back from Dropbox.
+- **Not listed by search engines:** the page asks crawlers not to index, cache or snippet it. That is a request to well-behaved crawlers, not access control. Anyone with the link can still open the empty app, and your data is never on the website.
 - **Backup to Files:** one tap builds a single `.zip` with your entries and every photo as a normal `.jpg`, then opens the iPhone share sheet. Choose Save to Files (iCloud Drive or On My iPhone). A banner on Home reminds you when the last backup is a week old. Restore from the same zip. Photos can also be saved one at a time to the Photos app. A CSV (one row per day) is available for analysis.
 
 ## Journal questions
@@ -30,7 +32,7 @@ Photos are resized to about 1280 pixels and stored in the browser's IndexedDB on
 
 - `logic.js`: pure date, streak, heatmap and weekly summary logic.
 - `logic.test.js`: unit tests. Run `node --test logic.test.js`.
-- `app.js`: the screens. `photos.js`: photo storage and resizing. `zip.js`: backup file writer and reader. `sync.js`: Dropbox sign-in, client, encryption and merge (`node --test zip.test.js sync.test.js`). `sw.js`: offline cache. `insights/insights.py`: analysis of the CSV export.
+- `app.js`: the screens. `photos.js`: photo storage and resizing. `zip.js`: backup file writer and reader. `sync.js`: Dropbox sign-in, client, encryption and merge. `lock.js`: PIN hashing and wrong-guess delays (`node --test logic.test.js zip.test.js sync.test.js lock.test.js`). `sw.js`: offline cache. `insights/insights.py`: analysis of the CSV export.
 
 ## Insights
 
