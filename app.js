@@ -1327,6 +1327,8 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 const menuBtn = $('#menuBtn');
 if (menuBtn) menuBtn.onclick = () => openDrawer();
+// iOS Safari ignores user-scalable=no, so block pinch and double-tap zoom directly.
+if (typeof document.addEventListener === 'function') ['gesturestart', 'gesturechange', 'gestureend'].forEach(n => document.addEventListener(n, e => e.preventDefault()));
 if (lockCfg()) lockApp();
 render();
 showSplash();
