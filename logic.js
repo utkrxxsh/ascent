@@ -17,8 +17,11 @@
     const first = keys[0];
     const isOk = k => !!days[k] && ok(days[k]);
 
+    // A day marked "not today" is skipped: it neither adds to the streak nor counts as a miss.
+    const isSkip = k => !!days[k] && days[k].skip === true;
     let current = 0, misses = 0, k = isOk(today) ? today : shift(today, -1);
     while (k >= first) {
+      if (isSkip(k)) { k = shift(k, -1); continue; }
       if (isOk(k)) { current++; misses = 0; } else if (++misses >= 2) break;
       k = shift(k, -1);
     }
@@ -26,6 +29,7 @@
     let best = 0, run = 0;
     misses = 0;
     for (k = first; k <= today; k = shift(k, 1)) {
+      if (isSkip(k)) continue;
       if (isOk(k)) { run++; misses = 0; if (run > best) best = run; } else if (++misses >= 2) run = 0;
     }
     return { current, best: Math.max(best, current) };
@@ -145,9 +149,10 @@
       const cells = [];
       for (let i = count - 1; i >= 0; i--) {
         const date = shift(today, -i), d = days[date];
-        const level = habitLevelOn(h, d, date, first);
+        const skip = !!d && d.skip === true;
+        const level = skip ? null : habitLevelOn(h, d, date, first);
         if (level !== null) { counted++; if (h.ok(d)) done++; }
-        cells.push({ date, level });
+        cells.push({ date, level, skip });
       }
       return { id: h.id, label: h.label, icon: h.icon, cells, counted, done,
         rate: counted ? done / counted : null, streak: streakInfo(days, today, d => h.ok(d)).current };
@@ -240,6 +245,7 @@
     const out = [];
     if (!d) return out;
     if (domain === 'mood') {
+      if (d.skip) out.push('Day off');
       if (d.rating) out.push(RATING_NAMES[d.rating]);
       if (d.mood) out.push(`Mood ${d.mood}`);
       if (feelingsOf(d.feelings).length) out.push(`Feeling: ${feelingsOf(d.feelings).join(', ').toLowerCase()}`);

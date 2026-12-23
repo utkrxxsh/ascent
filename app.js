@@ -132,9 +132,9 @@ function matrixCard() {
     <div class="chips">${[2, 4, 8, 12].map(w => `<button class="chip${w === matrixWeeks ? ' on' : ''}" data-weeks="${w}">${w} weeks</button>`).join('')}</div>
     ${rows.map(r => `<div class="mxrow">
       <div class="mxlab"><span>${r.icon} ${r.label}</span><small>${r.rate === null ? 'no data yet' : Math.round(r.rate * 100) + '% of days'} &middot; streak ${r.streak}</small></div>
-      <div class="mxstrip" style="--cols:${count}" role="img" aria-label="${r.label}, last ${matrixWeeks} weeks">${r.cells.map(c => `<i class="${c.level === null ? 'n' : 'l' + c.level}" title="${c.date}"></i>`).join('')}</div></div>`).join('')}
+      <div class="mxstrip" style="--cols:${count}" role="img" aria-label="${r.label}, last ${matrixWeeks} weeks">${r.cells.map(c => `<i class="${c.skip ? 's' : c.level === null ? 'n' : 'l' + c.level}" title="${c.date}${c.skip ? ' (day off)' : ''}"></i>`).join('')}</div></div>`).join('')}
     <div class="mxaxis"><span>${shift(today(), -(count - 1))}</span><span>today</span></div>
-    <p class="note">Darker is better. Grey means nothing recorded. Smoke-free and alcohol-free are dark on days you answered No.</p>`);
+    <p class="note">Darker is better. Grey means nothing recorded. Striped means a day off. Smoke-free and alcohol-free are dark on days you answered No.</p>`);
 }
 
 /* ---------- day navigation and lists ---------- */
@@ -212,10 +212,15 @@ function dayStrip(sel) {
   const days = [...Array(7)].map((_, i) => shift(today(), i - 6));
   return `<div class="strip" role="group" aria-label="Last 7 days">${days.map(k => {
     const d = day(k), mk = L.dayMarkers(d, photoIds(k).length), sc = L.habitScore(d);
-    const cls = ['sd', mk.logged ? 'logged' : 'missed', d.rough ? 'rough' : '', sc.done === sc.total ? 'gold' : '', k === sel ? 'sel' : '', k === today() ? 'today' : ''].filter(Boolean).join(' ');
+    const cls = ['sd', mk.logged ? 'logged' : 'missed', d.rough ? 'rough' : '', d.skip ? 'skip' : '', sc.done === sc.total ? 'gold' : '', k === sel ? 'sel' : '', k === today() ? 'today' : ''].filter(Boolean).join(' ');
     const w = new Date(k + 'T12:00:00').getDay();
-    return `<button class="${cls}" data-open="${k}" data-opentab="home" aria-label="${niceDate(k)}${mk.logged ? ', logged' : ', nothing logged'}${d.rough ? ', rough day' : ''}"><small>${DOW1[w]}</small><i></i></button>`;
+    return `<button class="${cls}" data-open="${k}" data-opentab="home" aria-label="${niceDate(k)}${mk.logged ? ', logged' : ', nothing logged'}${d.rough ? ', rough day' : ''}${d.skip ? ', day off' : ''}"><small>${DOW1[w]}</small><i></i></button>`;
   }).join('')}</div>`;
+}
+
+function skipCard(d, isToday) {
+  return `<div class="card skipcard${d.skip ? ' on' : ''}">${switchRow('\u{1F6CF}\uFE0F', isToday ? 'Not today' : 'Day off', 'skip', d,
+    d.skip ? 'Resting. This day will not break any streak or count as a miss.' : 'Sick, travelling or just need a break? One tap and the day stays neutral.')}</div>`;
 }
 
 function memoryCard() {
@@ -233,13 +238,14 @@ function heroInner(t) {
   const hr = new Date().getHours();
   const nm = userName();
   const title = isToday ? (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (nm ? ', ' + esc(nm) : '') : niceDate(t);
-  const line = sc.done === 0 ? 'Tap a habit below to get going.' : sc.done === sc.total ? 'Every habit done. Nice work.'
+  const off = day(t).skip === true;
+  const line = off ? 'Day off. Your streaks are safe.' : sc.done === 0 ? 'Tap a habit below to get going.' : sc.done === sc.total ? 'Every habit done. Nice work.'
     : `${sc.total - sc.done} ${isToday ? 'to go today' : 'not done'}.`;
   return `<svg class="ring" viewBox="0 0 80 80" role="img" aria-label="${sc.done} of ${sc.total} habits done">
       <circle class="rb" cx="40" cy="40" r="${R}"/>
       <circle class="rf" cx="40" cy="40" r="${R}" stroke-dasharray="${(C * frac).toFixed(1)} ${C.toFixed(1)}"/>
       <text x="40" y="45" text-anchor="middle">${sc.done}/${sc.total}</text></svg>
-    <div class="herotxt"><div class="greet">${title}</div><div class="note">${sc.done} of ${sc.total} habits done. ${line}</div></div>`;
+    <div class="herotxt"><div class="greet">${title}</div><div class="note">${off ? line : `${sc.done} of ${sc.total} habits done. ${line}`}</div></div>`;
 }
 
 const fmtSteps = n => Number(n).toLocaleString('en-US');
@@ -283,7 +289,8 @@ function renderHome() {
   view.innerHTML = `
   ${dayNav(t, 'Today')}
   ${dayStrip(t)}
-  <div class="card hero${L.habitScore(d).done === L.habitScore(d).total ? ' gold' : ''}" id="hero">${heroInner(t)}</div>
+  <div class="card hero${!d.skip && L.habitScore(d).done === L.habitScore(d).total ? ' gold' : ''}" id="hero">${heroInner(t)}</div>
+  ${skipCard(d, isToday)}
   ${isToday ? memoryCard() : ''}
   ${isToday ? syncBanner() : ''}
   ${isToday && why ? `<div class="card focus"><h2>My why</h2><div>${esc(why)}</div></div>` : ''}
@@ -1137,7 +1144,7 @@ function drawChart() {
 /* ---------- export and import ---------- */
 function csv() {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', n = v => v ?? '';
-  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,steps,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,body_weight,meals_on_plan,breakfast,lunch,dinner,snack,career_minutes,topic,problems_solved,applications,interviews,career_step,feelings,one_line,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
+  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,steps,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,body_weight,meals_on_plan,breakfast,lunch,dinner,snack,career_minutes,topic,problems_solved,applications,interviews,career_step,day_off,feelings,one_line,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
   const slot = (d, k) => q(d.eat && d.eat[k] && d.eat[k].text ? d.eat[k].text + (d.eat[k].ok === false ? ' (off plan)' : '') : '');
   const rows = Object.keys(db.days).sort().map(k => {
     const d = db.days[k];
@@ -1146,7 +1153,7 @@ function csv() {
       d.workout || '', q(L.workoutTypes(d.wtype).join(' | ')), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote), n(d.weight),
       n(d.meals), slot(d, 'breakfast'), slot(d, 'lunch'), slot(d, 'dinner'), slot(d, 'snack'),
       n(d.careerMin), q(d.topic), n(d.problems), n(d.apps), n(d.interviews), q(d.careerStep),
-      q(L.feelingsOf(d.feelings).join(' | ')), q(d.line), q(d.q1), q(d.q2), q(d.q3), q(d.q4), q(d.journal), photoIds(k).length].join(',');
+      d.skip ? 1 : '', q(L.feelingsOf(d.feelings).join(' | ')), q(d.line), q(d.q1), q(d.q2), q(d.q3), q(d.q4), q(d.journal), photoIds(k).length].join(',');
   });
   return [head, ...rows].join('\n');
 }
@@ -1314,7 +1321,7 @@ function updateHero() {
   if (!el || tab !== 'home') return;
   el.innerHTML = heroInner(cur());
   const sc = L.habitScore(day(cur()));
-  if (el.classList && el.classList.toggle) el.classList.toggle('gold', sc.done === sc.total);
+  if (el.classList && el.classList.toggle) el.classList.toggle('gold', sc.done === sc.total && day(cur()).skip !== true);
 }
 
 function bump(btn) {
@@ -1340,7 +1347,7 @@ function flip(sw) {
   setField(f, on ? true : undefined);
   sw.classList.toggle('on', on);
   sw.setAttribute('aria-checked', String(on));
-  if (f === 'rough') return draw();
+  if (f === 'rough' || f === 'skip') return draw();
   updateHero();
 }
 

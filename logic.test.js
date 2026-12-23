@@ -332,3 +332,17 @@ test('logical day, months back and on this day', () => {
   assert.strictEqual(L.onThisDay({ '2026-09-23': { mood: 3 } }, '2026-12-23').label, '3 months ago');
   assert.strictEqual(L.onThisDay({}, '2026-12-23'), null);
 });
+
+test('a skipped day is neutral for streaks and the heatmap', () => {
+  const ok = d => d.workout === 'done';
+  const days = { '2026-03-01': { workout: 'done' }, '2026-03-02': { skip: true }, '2026-03-03': {}, '2026-03-04': { workout: 'done' } };
+  // without the skip, two empty days in a row would break the streak
+  assert.strictEqual(L.streakInfo(days, '2026-03-04', ok).current, 2);
+  const noSkip = Object.assign({}, days, { '2026-03-02': {} });
+  assert.strictEqual(L.streakInfo(noSkip, '2026-03-04', ok).current, 1);
+  assert.strictEqual(L.streakInfo(days, '2026-03-04', ok).best, 2);
+  const row = L.habitMatrix({ '2026-03-01': { workout: 'done' }, '2026-03-02': { skip: true, workout: 'skip' } }, '2026-03-02', 2).find(r => r.id === 'workout');
+  assert.strictEqual(row.counted, 1);
+  assert.deepStrictEqual(row.cells.map(c => c.skip), [false, true]);
+  assert.ok(L.describeDomain({ skip: true }, 'mood').includes('Day off'));
+});
