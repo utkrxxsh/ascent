@@ -344,6 +344,15 @@
       .map(k => ({ date: k, kg: parseWeight(days[k].weight) }));
   }
 
+  // Average of the entries in the 7 days up to and including each entry's date.
+  function movingAverage(series, windowDays = 7) {
+    const dn = d => Math.round(Date.parse(d + 'T00:00:00Z') / 86400000);
+    return series.map(p => {
+      const w = series.filter(q => dn(q.date) <= dn(p.date) && dn(q.date) > dn(p.date) - windowDays);
+      return { date: p.date, kg: Math.round(w.reduce((a, q) => a + q.kg, 0) / w.length * 10) / 10 };
+    });
+  }
+
   function weightStats(series) {
     if (!series.length) return null;
     const kgs = series.map(p => p.kg), r = x => Math.round(x * 10) / 10;
@@ -363,6 +372,6 @@
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
     HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,
-    parseWeight, weightSeries, weightStats, workoutTypes, toggleWorkoutType,
+    parseWeight, weightSeries, weightStats, movingAverage, workoutTypes, toggleWorkoutType,
   };
 });

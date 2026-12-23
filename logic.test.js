@@ -287,3 +287,8 @@ test('workout types are multi select and accept old single strings', () => {
   assert.deepStrictEqual(L.toggleWorkoutType(['Run', 'Strength'], 'Run'), ['Strength']);
   assert.ok(L.describeDay({ workout: 'done', wtype: ['Run', 'Yoga'] }).join(' ').includes('Run, Yoga'));
 });
+
+test('movingAverage uses a 7 day window', () => {
+  const s = [{ date: '2026-01-01', kg: 80 }, { date: '2026-01-03', kg: 78 }, { date: '2026-01-20', kg: 70 }];
+  assert.deepStrictEqual(L.movingAverage(s).map(p => p.kg), [80, 79, 70]);
+});

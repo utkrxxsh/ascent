@@ -324,14 +324,31 @@ function weightBody() {
   return `${chips}<canvas id="wc" width="640" height="280" role="img" aria-label="Weight line graph"></canvas>
     <div class="wstats"><div><b>${st.latest}</b><small>Latest kg</small></div><div><b>${series.length > 1 ? ch : '\u2013'}</b><small>Change</small></div>
     <div><b>${st.min}</b><small>Lowest</small></div><div><b>${st.max}</b><small>Highest</small></div></div>
-    <p class="note">${st.count} entr${st.count === 1 ? 'y' : 'ies'} in this range.</p>`;
+    <p class="note">${st.count} entr${st.count === 1 ? 'y' : 'ies'} in this range. <span style="color:#e0a458">Amber dashed</span> is your goal, <span style="color:#9ff5e0">pale line</span> is the 7 day average.</p>
+    ${goalBody(st.latest)}`;
+}
+
+function goalKg() { return L.parseWeight(db.settings.goalKg); }
+
+function goalNoteText(latest) {
+  const g = goalKg();
+  if (g === undefined) return 'Set a goal weight to draw a target line.';
+  const diff = Math.round((latest - g) * 10) / 10;
+  return diff === 0 ? 'You are at your goal.' : `${Math.abs(diff)} kg ${diff > 0 ? 'to lose' : 'to gain'} to reach ${g} kg.`;
+}
+
+function goalBody(latest) {
+  return `<label for="goalIn">Goal weight (kg)</label>
+    <div class="field unit" data-unit="kg"><input id="goalIn" type="text" inputmode="decimal" autocomplete="off" data-s="goalKg" value="${esc(db.settings.goalKg ?? '')}" placeholder="e.g. 70" aria-label="Goal weight in kg"></div>
+    <p class="note" id="goalNote">${goalNoteText(latest)}</p>`;
 }
 
 function drawWeight() {
   const c = drawerEl && drawerEl.querySelector('#wc'); if (!c || !c.getContext) return;
   const series = L.weightSeries(db.days, today(), weightRange || null); if (!series.length) return;
   const g = c.getContext('2d'), W = c.width, H = c.height, padL = 44, padR = 14, padT = 14, padB = 28;
-  const kgs = series.map(p => p.kg);
+  const kgs = series.map(p => p.kg), goal = goalKg();
+  if (goal !== undefined) kgs.push(goal);
   let lo = Math.min(...kgs), hi = Math.max(...kgs);
   if (hi - lo < 2) { lo -= 1; hi += 1; }
   const m = (hi - lo) * 0.15; lo -= m; hi += m;
@@ -355,6 +372,15 @@ function drawWeight() {
     g.lineTo(X(series[series.length - 1]), H - padB); g.lineTo(X(series[0]), H - padB); g.closePath(); g.fillStyle = grad; g.fill();
     g.beginPath(); series.forEach((p, i) => (i ? g.lineTo(X(p), Y(p.kg)) : g.moveTo(X(p), Y(p.kg))));
     g.strokeStyle = '#3fb5a0'; g.lineWidth = 4; g.lineJoin = 'round'; g.stroke();
+  }
+  if (goal !== undefined) {
+    g.save(); g.setLineDash([10, 8]); g.strokeStyle = '#e0a458'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(padL, Y(goal)); g.lineTo(W - padR, Y(goal)); g.stroke(); g.restore();
+  }
+  if (series.length > 2) {
+    const avg = L.movingAverage(series);
+    g.beginPath(); avg.forEach((p, i) => (i ? g.lineTo(X(p), Y(p.kg)) : g.moveTo(X(p), Y(p.kg))));
+    g.strokeStyle = '#9ff5e0'; g.lineWidth = 2; g.globalAlpha = 0.7; g.stroke(); g.globalAlpha = 1;
   }
   series.forEach((p, i) => {
     g.beginPath(); g.arc(X(p), Y(p.kg), i === series.length - 1 ? 7 : 4.5, 0, 7);
@@ -409,7 +435,8 @@ function openDrawer() {
   // Taps inside the drawer do not reach the screen's own listener, so the drawer handles the ones it needs.
   drawerEl.oninput = e => {
     const t = e.target;
-    if (t.dataset && t.dataset.s) { db.settings[t.dataset.s] = t.value; touchOther(); save(db); const h = $('#hero'); if (h && tab === 'home') h.innerHTML = heroInner(cur()); }
+    if (t.dataset && t.dataset.s) { db.settings[t.dataset.s] = t.value; touchOther(); save(db);
+      if (t.dataset.s === 'goalKg') { drawWeight(); const n = drawerEl.querySelector('#goalNote'), s = L.weightStats(L.weightSeries(db.days, today(), weightRange || null)); if (n && s) n.textContent = goalNoteText(s.latest); } const h = $('#hero'); if (h && tab === 'home') h.innerHTML = heroInner(cur()); }
   };
   drawerEl.onclick = e => {
     if (e.target === drawerEl || e.target.closest('[data-close]')) return closeDrawer();
