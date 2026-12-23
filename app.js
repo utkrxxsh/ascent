@@ -1,14 +1,17 @@
 const KEY = 'ascent-v1';
 const L = window.AscentLogic;
+const P = window.AscentPhotos;
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let tab = 'home';
-let viewDate = null; // a past day opened from a list or the arrows, or null for today
+let viewDate = null; // a day opened from the calendar, a list or the arrows, or null for today
 let historyCount = 30;
+let calMonth = null; // { y, m } being shown on the calendar, or null for this month
+let photoUrls = [];
 
 const load = () => {
   const d = JSON.parse(localStorage.getItem(KEY) || '{}');
-  return { days: d.days || {}, settings: d.settings || {}, urges: d.urges || [], reviews: d.reviews || {} };
+  return { days: d.days || {}, settings: d.settings || {}, urges: d.urges || [], reviews: d.reviews || {}, photos: d.photos || {} };
 };
 const save = d => localStorage.setItem(KEY, JSON.stringify(d));
 let db = load();
@@ -18,10 +21,11 @@ const cur = () => viewDate || today();
 const shift = L.shift;
 const niceDate = k => new Date(k + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 const day = s => db.days[s] || {};
+const photoIds = k => db.photos[k] || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const one = x => (x === null ? 'n/a' : x.toFixed(1));
 const dayLabel = k => (k === today() ? 'Today' : k === shift(today(), -1) ? 'Yesterday' : niceDate(k));
-const STRING_FIELDS = new Set(['workout', 'wtype']);
+const STRING_FIELDS = new Set(['workout', 'wtype', 'rating']);
 const download = (name, text, type) => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -34,14 +38,15 @@ function scale(name, val, max = 5, min = 1) {
   for (let i = min; i <= max; i++) h += `<button data-v="${i}" class="${val === i ? 'sel' : ''}">${i}</button>`;
   return h + '</div>';
 }
-function choice(name, val, opts) {
-  return `<div class="row wrap" data-f="${name}">` +
+function choice(name, val, opts, wrap = true) {
+  return `<div class="row${wrap ? ' wrap' : ''}" data-f="${name}">` +
     opts.map(([v, t]) => `<button data-v="${v}" class="${val === v ? 'sel' : ''}">${t}</button>`).join('') + '</div>';
 }
 const numField = (label, f, d, mode = 'numeric') =>
   `<label>${label}</label><input type="number" inputmode="${mode}" step="any" min="0" data-f="${f}" value="${d[f] ?? ''}">`;
 const textField = (label, f, d, ph = '') =>
   `<label>${label}</label><input type="text" data-f="${f}" value="${esc(d[f])}" placeholder="${esc(ph)}">`;
+const ratingRow = d => `<label>Overall, the day was</label>${choice('rating', d.rating, [['good', 'Good'], ['ok', 'Okay'], ['bad', 'Hard']], false)}`;
 
 /* ---------- goals and progress ---------- */
 const goals = () => L.normalizeGoals(db.settings.goals);
@@ -98,8 +103,47 @@ function recentList(domain, openTab, n = 10) {
     <div class="hhead"><b>${dayLabel(k)}</b><span class="note">${k}</span></div>
     <div>${L.describeDomain(db.days[k], domain).map(esc).join(' &middot; ')}</div></article>`).join('');
 }
-
 const recentCard = (domain, openTab, title) => `<div class="card"><h2>${title}</h2>${recentList(domain, openTab)}</div>`;
+
+/* ---------- calendar ---------- */
+const GLYPH = { done: '&#10003;', rest: '&#9675;', skip: '&#10005;' };
+
+function calendarCard() {
+  const sel = cur(), now = new Date(today() + 'T12:00:00');
+  const cm = calMonth || { y: now.getFullYear(), m: now.getMonth() };
+  const atNow = cm.y === now.getFullYear() && cm.m === now.getMonth();
+  const title = new Date(cm.y, cm.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const cells = L.monthGrid(cm.y, cm.m).flat().map(({ date, inMonth }) => {
+    const mk = L.dayMarkers(day(date), photoIds(date).length), future = date > today();
+    const cls = ['day', inMonth ? '' : 'out', date === today() ? 'today' : '', date === sel ? 'sel' : '', mk.rating ? 'r-' + mk.rating : '',
+      !mk.logged && !future && inMonth ? 'missed' : '', future ? 'future' : ''].filter(Boolean).join(' ');
+    const words = [mk.rating && L.RATING_NAMES[mk.rating], mk.workout && { done: 'workout done', rest: 'planned rest', skip: 'workout skipped' }[mk.workout],
+      mk.journal && 'journal written', mk.photos && 'photo'].filter(Boolean).join(', ');
+    return `<button class="${cls}" data-open="${date}" data-opentab="home" ${future ? 'disabled' : ''} aria-label="${niceDate(date)}${words ? ': ' + words : ''}">
+      <span class="n">${Number(date.slice(8))}</span><span class="g">${mk.workout ? GLYPH[mk.workout] : ''}</span>
+      <span class="dots">${mk.journal ? '<b class="dj"></b>' : ''}${mk.photos ? '<b class="dp"></b>' : ''}</span></button>`;
+  }).join('');
+  return `<div class="card"><div class="calhead">
+      <button class="chip" id="prevMonth" aria-label="Previous month">&lsaquo;</button>
+      <h2>${title}</h2>
+      <button class="chip" id="nextMonth" aria-label="Next month" ${atNow ? 'disabled' : ''}>&rsaquo;</button></div>
+    <div class="cal" role="group" aria-label="${title}">
+      ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(n => `<span class="dow">${n}</span>`).join('')}${cells}</div>
+    <p class="legend"><span class="sw r-good"></span>Good <span class="sw r-ok"></span>Okay <span class="sw r-bad"></span>Hard
+      &nbsp; &#10003; workout &nbsp; &#9675; rest &nbsp; &#10005; skipped</p>
+    <p class="legend"><b class="dj"></b>Journal <b class="dp"></b>Photo &nbsp; Dashed border: nothing logged</p>
+    ${atNow ? '' : '<button class="btn alt" id="thisMonth">Back to this month</button>'}</div>`;
+}
+
+function dayDetailCard(t) {
+  const d = day(t), ids = photoIds(t), qa = L.QUESTIONS.filter(q => d[q.id] && d[q.id].trim());
+  if (!qa.length && !ids.length && !d.journal && !(d.exercises || []).length) return '';
+  return `<div class="card"><h2>${dayLabel(t)}, in detail</h2>
+    ${(d.exercises || []).length ? `<h3>Exercises</h3><p>${d.exercises.map(esc).join(', ')}</p>` : ''}
+    ${ids.length ? `<h3>Photos</h3><div class="thumbs">${ids.map(id => thumb(id, t)).join('')}</div>` : ''}
+    ${qa.map(q => `<h3>${q.title}</h3><p class="qa">${esc(d[q.id])}</p>`).join('')}
+    ${d.journal ? `<h3>Note</h3><p class="qa">${esc(d.journal)}</p>` : ''}</div>`;
+}
 
 /* ---------- screens ---------- */
 function tile(domain, tabName, title, d) {
@@ -120,43 +164,46 @@ function renderHome() {
   ${dayNav(t, 'Today')}
   ${isToday && why ? `<div class="card focus"><h2>My why</h2><div>${esc(why)}</div></div>` : ''}
   ${isToday && focus ? `<div class="card focus"><h2>This week's focus</h2><div>${esc(focus)}</div></div>` : ''}
+  <div class="card"><h2>${isToday ? 'How is today' : 'How was the day'}</h2>${ratingRow(d)}</div>
   <div class="tiles">
     ${tile('workout', 'workout', 'Workout', d)}${tile('eating', 'eating', 'Eating', d)}
     ${tile('career', 'career', 'Career and learning', d)}${tile('mood', 'motivation', 'Motivation', d)}
   </div>
+  ${dayDetailCard(t)}
+  ${calendarCard()}
   ${progressCard(t)}
   <div class="card"><h2>Days</h2><p class="note">${keys.length ? `${keys.length} day${keys.length === 1 ? '' : 's'} logged since ${keys[0]}. Tap a day to open or fix it.` : 'Nothing logged yet.'}</p>
     ${dates.map(k => {
       const f = L.describeDay(day(k));
       return `<article class="hist${f.length ? '' : ' empty'}" data-open="${k}" data-opentab="home" role="button" tabindex="0">
         <div class="hhead"><b>${dayLabel(k)}</b><span class="note">${k}</span></div>
-        ${f.length ? `<div>${f.map(esc).join(' &middot; ')}</div>` : '<div class="note">Nothing logged. Tap to add.</div>'}
-        ${day(k).journal ? `<div class="jl">${esc(day(k).journal)}</div>` : ''}</article>`;
+        ${f.length ? `<div>${f.map(esc).join(' &middot; ')}</div>` : '<div class="note">Nothing logged. Tap to add.</div>'}</article>`;
     }).join('')}
     ${more ? '<button class="btn alt" id="moreHistory">Show older days</button>' : ''}
   </div>
   <div class="card"><h2>Backup</h2>
-    <p class="note">Data lives only on this phone. Export now and then, and before clearing Safari data or changing phones.</p>
+    <p class="note">Data lives only on this phone. Export now and then, and before clearing Safari data or changing phones. Photos are exported separately because the file is large.</p>
     <button class="btn" id="exp">Export backup</button>
+    <button class="btn alt" id="expPhotos">Export photos</button>
     <button class="btn alt" id="csv">Export CSV for insights</button>
-    <button class="btn alt" id="imp">Import backup</button>
+    <button class="btn alt" id="imp">Import a backup or photos file</button>
     <input type="file" id="file" accept="application/json" hidden>
   </div>`;
   $('#exp').onclick = () => download(`ascent-${today()}.json`, JSON.stringify(db), 'application/json');
+  $('#expPhotos').onclick = () => exportPhotos().catch(() => alert('Could not export the photos.'));
   $('#csv').onclick = () => download(`ascent-${today()}.csv`, csv(), 'text/csv');
   $('#imp').onclick = () => $('#file').click();
   $('#file').onchange = async e => {
-    try {
-      const data = JSON.parse(await e.target.files[0].text());
-      if (!data.days) throw new Error('no days');
-      localStorage.setItem(KEY, JSON.stringify(data));
-      db = load(); renderHome();
-    } catch { alert('Not a valid backup file.'); }
+    try { await importFile(e.target.files[0]); draw(); } catch { alert('Not a valid Ascent file.'); }
   };
 }
 
+const thumb = (id, date) => `<img class="thumb" data-photo="${id}" data-pdate="${date}" alt="Photo from ${date}" role="button" tabindex="0">`;
+
 function renderWorkout() {
-  const t = cur(), d = day(t);
+  const t = cur(), d = day(t), ex = d.exercises || [], ids = photoIds(t);
+  const common = L.exerciseCounts(db.days).map(([n]) => n).filter(n => !ex.some(x => x.toLowerCase() === n.toLowerCase())).slice(0, 12);
+  const gallery = Object.keys(db.photos).sort().reverse().flatMap(k => photoIds(k).map(id => [k, id])).slice(0, 24);
   view.innerHTML = `
   ${dayNav(t, 'Workout')}
   <div class="card"><h2>What I did</h2>
@@ -165,13 +212,28 @@ function renderWorkout() {
     ${choice('wtype', d.wtype, ['Strength', 'Run', 'Walk', 'Cycle', 'Yoga', 'Sport', 'Other'].map(x => [x, x]))}
     ${numField('Minutes', 'wMin', d)}
     <label>Effort (1 easy, 5 all out)</label>${scale('wInt', d.wInt)}
-    ${numField('Body weight (kg)', 'weight', d, 'decimal')}
-    ${textField('Notes (exercises, how it felt)', 'wNote', d, 'Squat 3x5, felt strong')}
+    ${textField('Notes (how it felt)', 'wNote', d, 'Felt strong')}
+  </div>
+  <div class="card"><h2>Exercises I did</h2>
+    ${ex.length ? `<div class="tags">${ex.map(x => `<span class="tag">${esc(x)}<button class="x" data-rmex="${esc(x)}" aria-label="Remove ${esc(x)}">&times;</button></span>`).join('')}</div>` : '<p class="note">None added yet.</p>'}
+    <div class="addrow"><input type="text" id="exInput" placeholder="Exercise name, e.g. Push ups" maxlength="60" enterkeyhint="done"><button class="btn" id="addEx">Add</button></div>
+    ${common.length ? `<label>Tap to add again</label><div class="tags">${common.map(n => `<button class="chip" data-addex="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+    <p class="note">Just the names. No weights or reps while the goal is consistency.</p>
+  </div>
+  <div class="card"><h2>Post-workout photo</h2>
+    ${ids.length ? `<div class="thumbs">${ids.map(id => thumb(id, t)).join('')}</div>` : '<p class="note">No photo for this day.</p>'}
+    <button class="btn" id="addPhoto">Add photo</button>
+    <input type="file" id="photoInput" accept="image/*" multiple hidden>
+    <p class="note">Photos stay on this phone. Tap one to see it larger or delete it.</p>
   </div>
   ${weekCard('workout', t, ['workouts'])}
   ${streakCard('Workout (done or planned rest)', x => x.workout === 'done' || x.workout === 'rest')}
   ${heatCard('workout')}
-  ${recentCard('workout', 'workout', 'Recent workouts')}`;
+  ${recentCard('workout', 'workout', 'Recent workouts')}
+  <div class="card"><h2>Photo gallery</h2>
+    ${gallery.length ? `<div class="gallery">${gallery.map(([k, id]) => `<figure>${thumb(id, k)}<figcaption>${k}</figcaption></figure>`).join('')}</div>` : '<p class="note">Your photos will collect here.</p>'}</div>`;
+  $('#addPhoto').onclick = () => $('#photoInput').click();
+  $('#photoInput').onchange = async e => { await addPhotoFiles([...e.target.files]); e.target.value = ''; };
 }
 
 function slotRow(k, name) {
@@ -235,10 +297,16 @@ function renderMotivation() {
   view.innerHTML = `
   ${dayNav(t, 'Motivation')}
   <div class="card"><h2>How I am</h2>
+    ${ratingRow(d)}
     <label>Mood (1 low, 5 good)</label>${scale('mood', d.mood)}
     <label>Energy</label>${scale('energy', d.energy)}
     ${textField('One win today, however small', 'win', d, 'Finished a practice set')}
-    <label>One line about the day</label><textarea data-f="journal" placeholder="What is on my mind">${esc(d.journal)}</textarea>
+  </div>
+  <div class="card"><h2>Daily journal</h2>
+    <p class="note">Two to four sentences each. If you notice you are going round in circles about the same thing, skip ahead to Tomorrow.</p>
+    ${L.QUESTIONS.map((q, i) => `<label for="${q.id}"><b>${i + 1}. ${q.title}.</b> ${q.text}</label>
+      <textarea id="${q.id}" data-f="${q.id}">${esc(d[q.id])}</textarea>`).join('')}
+    ${d.journal ? `<label for="oldj">Earlier note</label><textarea id="oldj" data-f="journal">${esc(d.journal)}</textarea>` : ''}
   </div>
   <div class="card"><h2>My why</h2>
     <textarea data-s="why" placeholder="Why this matters to me. It shows on the Home tab.">${esc(s.why)}</textarea></div>
@@ -254,7 +322,7 @@ function renderMotivation() {
   <div class="card"><h2>Mood and energy, 28 days</h2><canvas id="c" width="640" height="300"></canvas>
     <p class="note"><span style="color:#3fb5a0">Mood</span> and <span style="color:#e0a458">energy</span></p></div>
   ${heatCard('mood')}
-  ${recentCard('mood', 'motivation', 'Recent wins and notes')}`;
+  ${recentCard('mood', 'motivation', 'Recent days')}`;
   drawChart();
 }
 
@@ -281,17 +349,96 @@ function drawChart() {
   });
 }
 
+/* ---------- export and import ---------- */
 function csv() {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', n = v => v ?? '';
-  const head = 'date,mood,energy,win,workout,workout_type,workout_minutes,workout_effort,body_weight,workout_notes,meals_on_plan,breakfast,lunch,dinner,snack,water,protein,career_minutes,topic,problems_solved,applications,interviews,career_step,journal';
+  const head = 'date,day_rating,mood,energy,win,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,meals_on_plan,breakfast,lunch,dinner,snack,water,protein,career_minutes,topic,problems_solved,applications,interviews,career_step,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
   const slot = (d, k) => q(d.eat && d.eat[k] && d.eat[k].text ? d.eat[k].text + (d.eat[k].ok === false ? ' (off plan)' : '') : '');
   const rows = Object.keys(db.days).sort().map(k => {
     const d = db.days[k];
-    return [k, n(d.mood), n(d.energy), q(d.win), d.workout || '', q(d.wtype), n(d.wMin), n(d.wInt), n(d.weight), q(d.wNote),
+    return [k, d.rating || '', n(d.mood), n(d.energy), q(d.win), d.workout || '', q(d.wtype), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote),
       n(d.meals), slot(d, 'breakfast'), slot(d, 'lunch'), slot(d, 'dinner'), slot(d, 'snack'), n(d.water), n(d.protein),
-      n(d.careerMin), q(d.topic), n(d.problems), n(d.apps), n(d.interviews), q(d.careerStep), q(d.journal)].join(',');
+      n(d.careerMin), q(d.topic), n(d.problems), n(d.apps), n(d.interviews), q(d.careerStep),
+      q(d.q1), q(d.q2), q(d.q3), q(d.q4), q(d.journal), photoIds(k).length].join(',');
   });
   return [head, ...rows].join('\n');
+}
+
+async function exportPhotos() {
+  const data = {};
+  for (const ids of Object.values(db.photos)) {
+    for (const id of ids) { const b = await P.get(id); if (b) data[id] = await P.toDataURL(b); }
+  }
+  download(`ascent-photos-${today()}.json`, JSON.stringify({ kind: 'ascent-photos', index: db.photos, data }), 'application/json');
+}
+
+async function importFile(file) {
+  const data = JSON.parse(await file.text());
+  if (data.kind === 'ascent-photos') {
+    for (const [id, url] of Object.entries(data.data || {})) await P.put(id, await P.fromDataURL(url));
+    for (const [date, ids] of Object.entries(data.index || {})) {
+      db.photos[date] = [...new Set([...photoIds(date), ...ids.filter(id => data.data && data.data[id])])];
+    }
+    save(db);
+    return;
+  }
+  if (!data.days) throw new Error('no days');
+  const photos = Object.assign({}, data.photos, db.photos);
+  localStorage.setItem(KEY, JSON.stringify(Object.assign({}, data, { photos })));
+  db = load();
+}
+
+/* ---------- photos ---------- */
+const newPhotoId = date => `${date}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+async function addPhotoFiles(files) {
+  const date = cur();
+  let failed = 0;
+  for (const f of files) {
+    try {
+      const id = newPhotoId(date);
+      await P.put(id, await P.compress(f));
+      db.photos[date] = photoIds(date).concat(id);
+      save(db);
+    } catch { failed++; }
+  }
+  if (failed) alert(`Could not save ${failed} photo${failed > 1 ? 's' : ''}.`);
+  draw();
+}
+
+async function deletePhoto(id, date) {
+  await P.remove(id);
+  db.photos[date] = photoIds(date).filter(x => x !== id);
+  if (!db.photos[date].length) delete db.photos[date];
+  save(db);
+}
+
+async function hydratePhotos(root = view) {
+  photoUrls.forEach(u => URL.revokeObjectURL(u));
+  photoUrls = [];
+  for (const img of root.querySelectorAll('img[data-photo]')) {
+    try {
+      const b = await P.get(img.dataset.photo);
+      if (b) { const u = URL.createObjectURL(b); photoUrls.push(u); img.src = u; } else img.alt = 'Photo not on this device';
+    } catch { img.alt = 'Could not load the photo'; }
+  }
+}
+
+function openPhoto(id, date) {
+  const o = document.createElement('div');
+  o.className = 'overlay';
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Photo from ${date}">
+    <h2>${niceDate(date)}</h2><img class="full" data-photo="${id}" alt="Photo from ${date}">
+    <button class="btn alt" id="closePhoto">Close</button>
+    <button class="btn danger" id="delPhoto">Delete this photo</button></div>`;
+  document.body.appendChild(o);
+  hydratePhotos(o);
+  $('#closePhoto', o).onclick = () => o.remove();
+  $('#delPhoto', o).onclick = async () => {
+    if (!confirm('Delete this photo? This cannot be undone.')) return;
+    await deletePhoto(id, date);
+    o.remove(); draw();
+  };
 }
 
 /* ---------- saving ---------- */
@@ -323,6 +470,15 @@ function setEat(slot, key, v) {
   flashSaved();
 }
 
+function setExercises(list) {
+  const t = cur();
+  const d = (db.days[t] = db.days[t] || {});
+  if (list.length) d.exercises = list; else delete d.exercises;
+  if (list.length && !d.workout) d.workout = 'done';
+  save(db);
+  draw();
+}
+
 function setReview(field, v) {
   const wk = L.mondayOf(today());
   db.reviews[wk] = db.reviews[wk] || {};
@@ -332,7 +488,7 @@ function setReview(field, v) {
 
 /* ---------- events ---------- */
 const SCREENS = { home: renderHome, workout: renderWorkout, eating: renderEating, career: renderCareer, motivation: renderMotivation };
-const draw = () => SCREENS[tab]();
+function draw() { SCREENS[tab](); hydratePhotos(); }
 
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -346,12 +502,36 @@ function openDay(k, openTab) {
   render();
 }
 
+function addExerciseFromInput() {
+  const input = $('#exInput');
+  const name = input ? input.value : '';
+  if (L.cleanExercise(name)) setExercises(L.addExercise(day(cur()).exercises, name));
+}
+
+function shiftMonth(delta) {
+  const now = new Date(today() + 'T12:00:00');
+  const cm = calMonth || { y: now.getFullYear(), m: now.getMonth() };
+  const d = new Date(cm.y, cm.m + delta, 1);
+  calMonth = { y: d.getFullYear(), m: d.getMonth() };
+  draw();
+}
+
 view.addEventListener('click', e => {
   const id = e.target.id;
   if (id === 'prevDay') { viewDate = shift(cur(), -1); return draw(); }
   if (id === 'nextDay') { const n = shift(cur(), 1); viewDate = n >= today() ? null : n; return draw(); }
   if (id === 'backToday') { viewDate = null; return draw(); }
   if (id === 'moreHistory') { historyCount += 60; return draw(); }
+  if (id === 'prevMonth') return shiftMonth(-1);
+  if (id === 'nextMonth') return shiftMonth(1);
+  if (id === 'thisMonth') { calMonth = null; return draw(); }
+  if (id === 'addEx') return addExerciseFromInput();
+  const addex = e.target.closest('[data-addex]');
+  if (addex) return setExercises(L.addExercise(day(cur()).exercises, addex.dataset.addex));
+  const rmex = e.target.closest('[data-rmex]');
+  if (rmex) return setExercises(L.removeExercise(day(cur()).exercises, rmex.dataset.rmex));
+  const ph = e.target.closest('[data-photo]');
+  if (ph) return openPhoto(ph.dataset.photo, ph.dataset.pdate);
   const open = e.target.closest('[data-open]');
   if (open) return openDay(open.dataset.open, open.dataset.opentab);
   const go = e.target.closest('[data-go]');
@@ -370,9 +550,9 @@ view.addEventListener('click', e => {
     if (!STRING_FIELDS.has(f)) v = Number(v);
     const off = day(cur())[f] === v;
     setField(f, off ? undefined : v);
+    if (f === 'meals' || f === 'rating') return draw();
     [...row.children].forEach(c => c.classList.remove('sel'));
     if (!off) b.classList.add('sel');
-    if (f === 'meals') draw();
   }
 });
 
@@ -393,17 +573,19 @@ view.addEventListener('input', e => {
 });
 
 view.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'exInput') { e.preventDefault(); return addExerciseFromInput(); }
   if (e.key !== 'Enter' && e.key !== ' ') return;
-  const el = e.target.closest && e.target.closest('[data-open],[data-go]');
+  const el = e.target.closest && e.target.closest('[data-open],[data-go],[data-photo]');
   if (!el) return;
   e.preventDefault();
-  if (el.dataset.go) { tab = el.dataset.go; render(); } else openDay(el.dataset.open, el.dataset.opentab);
+  if (el.dataset.go) { tab = el.dataset.go; render(); } else if (el.dataset.photo) openPhoto(el.dataset.photo, el.dataset.pdate);
+  else openDay(el.dataset.open, el.dataset.opentab);
 });
 
 document.querySelector('nav').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.tab === 'home') { viewDate = null; historyCount = 30; }
+  if (b.dataset.tab === 'home') { viewDate = null; historyCount = 30; calMonth = null; }
   tab = b.dataset.tab;
   render();
 });

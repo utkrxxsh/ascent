@@ -108,19 +108,87 @@
     return three.filter(v => v === true).length;
   }
 
+  // The four daily journal questions. Short, forward-looking and time-boxed on purpose:
+  // research on writing after a separation found that long, open-ended writing about the split
+  // can slow recovery for people who ruminate.
+  const QUESTIONS = [
+    { id: 'q1', title: 'Name it', text: 'How am I feeling right now, and what set it off? Two or three sentences, then stop.' },
+    { id: 'q2', title: 'Three good things', text: 'Three good things from today, and why each one happened.' },
+    { id: 'q3', title: 'Be kind to me', text: 'What would I say to a close friend who had the day I had? Say it to myself.' },
+    { id: 'q4', title: 'Tomorrow', text: 'One small thing I will do tomorrow for the person I am becoming.' },
+  ];
+  const answered = d => QUESTIONS.filter(q => d && typeof d[q.id] === 'string' && d[q.id].trim()).length;
+  const RATING_NAMES = { good: 'Good day', ok: 'Okay day', bad: 'Hard day' };
+
+  const cleanExercise = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+  // Adds an exercise name to a day's list, ignoring blanks and case-insensitive duplicates.
+  function addExercise(list, name) {
+    const n = cleanExercise(name);
+    const cur = Array.isArray(list) ? list : [];
+    if (!n || cur.some(x => x.toLowerCase() === n.toLowerCase())) return cur.slice();
+    return cur.concat(n);
+  }
+  const removeExercise = (list, name) => (Array.isArray(list) ? list : []).filter(x => x !== name);
+
+  // Exercise names across all days, most used first, with the first spelling seen.
+  function exerciseCounts(days) {
+    const m = new Map();
+    Object.keys(days).sort().forEach(k => (days[k].exercises || []).forEach(x => {
+      const key = x.toLowerCase();
+      const e = m.get(key) || { name: x, count: 0 };
+      e.count++; m.set(key, e);
+    }));
+    return [...m.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).map(e => [e.name, e.count]);
+  }
+
+  // Weeks (Monday first) covering a month. month is 0 to 11.
+  function monthGrid(year, month) {
+    const first = iso(new Date(year, month, 1, 12));
+    const weeks = [];
+    let start = mondayOf(first);
+    for (;;) {
+      const week = [];
+      for (let i = 0; i < 7; i++) {
+        const date = shift(start, i);
+        week.push({ date, inMonth: Number(date.slice(5, 7)) - 1 === month && Number(date.slice(0, 4)) === year });
+      }
+      weeks.push(week);
+      start = shift(start, 7);
+      const d = new Date(start + 'T12:00:00');
+      if (d.getFullYear() * 12 + d.getMonth() > year * 12 + month) break;
+    }
+    return weeks;
+  }
+
+  // What the calendar shows for one day.
+  function dayMarkers(d, photoCount) {
+    d = d || {};
+    return {
+      logged: Object.keys(d).length > 0,
+      rating: d.rating || null,
+      workout: d.workout || null,
+      journal: answered(d) > 0 || !!(d.journal && d.journal.trim()),
+      photos: (photoCount || 0) > 0,
+    };
+  }
+
   // Short plain-text facts about one domain of one day. Empty when nothing was logged there.
   function describeDomain(d, domain) {
     const out = [];
     if (!d) return out;
     if (domain === 'mood') {
+      if (d.rating) out.push(RATING_NAMES[d.rating]);
       if (d.mood) out.push(`Mood ${d.mood}`);
       if (d.energy) out.push(`Energy ${d.energy}`);
       if (d.win) out.push(`Win: ${d.win}`);
+      if (answered(d)) out.push(`Journal: ${answered(d)} of ${QUESTIONS.length} answered`);
     } else if (domain === 'workout') {
       if (d.workout) {
         const name = { done: 'Workout done', rest: 'Planned rest', skip: 'Workout skipped' }[d.workout];
         out.push(d.wtype ? `${name} (${d.wtype})` : name);
       }
+      if (d.exercises && d.exercises.length) out.push(`Exercises: ${d.exercises.join(', ')}`);
       if (d.wMin) out.push(`${d.wMin} min`);
       if (d.wInt) out.push(`Effort ${d.wInt} of 5`);
       if (d.weight) out.push(`${d.weight} kg`);
@@ -156,9 +224,11 @@
     const sum = f => list.reduce((a, d) => a + (f(d) || 0), 0);
     const mean = f => { const v = list.map(f).filter(x => x); return v.length ? Math.round(avg(v) * 10) / 10 : '-'; };
     if (domain === 'workout') {
+      const names = new Set();
+      list.forEach(d => (d.exercises || []).forEach(x => names.add(x.toLowerCase())));
       return [['Sessions', list.filter(d => d.workout === 'done').length], ['Minutes', sum(d => d.wMin)],
-        ['Average effort', mean(d => d.wInt)], ['Planned rest days', list.filter(d => d.workout === 'rest').length],
-        ['Skipped', list.filter(d => d.workout === 'skip').length]];
+        ['Different exercises', names.size], ['Average effort', mean(d => d.wInt)],
+        ['Planned rest days', list.filter(d => d.workout === 'rest').length], ['Skipped', list.filter(d => d.workout === 'skip').length]];
     }
     if (domain === 'eating') {
       return [['Days with 2+ meals on plan', list.filter(d => (d.meals || 0) >= 2).length], ['Average meals on plan', mean(d => d.meals)],
@@ -168,7 +238,9 @@
       return [['Focus minutes', sum(d => d.careerMin)], ['Days studied', list.filter(d => (d.careerMin || 0) > 0).length],
         ['Problems solved', sum(d => d.problems)], ['Applications', sum(d => d.apps)], ['Interviews', sum(d => d.interviews)]];
     }
-    return [['Average mood', mean(d => d.mood)], ['Average energy', mean(d => d.energy)], ['Wins noted', list.filter(d => d.win).length]];
+    return [['Average mood', mean(d => d.mood)], ['Average energy', mean(d => d.energy)],
+      ['Good days', list.filter(d => d.rating === 'good').length], ['Hard days', list.filter(d => d.rating === 'bad').length],
+      ['Days journaled', list.filter(d => answered(d) > 0).length], ['Wins noted', list.filter(d => d.win).length]];
   }
 
   // Dates from today back `count` days, then extended to the oldest logged day within `count`.
@@ -181,5 +253,6 @@
   return {
     iso, shift, mondayOf, avg, streakInfo, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS,
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
+    QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,
   };
 });

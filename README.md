@@ -7,19 +7,27 @@ Plain HTML, CSS and JavaScript with no build step. It works offline, and entries
 
 Five tabs. Every tab has day arrows, so you can open and fix any past day.
 
-- **Home:** today at a glance (one tile per area), weekly goal bars, every logged day newest first, and backup.
-- **Workout:** done, rest or skipped, type, minutes, effort, body weight and notes. Week totals, streak, 12-week heatmap and recent workouts.
-- **Eating:** breakfast, lunch, dinner and snack with what you ate and whether it was on plan (meals on plan is counted for you), water and protein. Week stats, streak and heatmap.
-- **Career:** focus minutes, what you studied, practice problems, applications, interviews and a next step. Week stats, streak and heatmap.
-- **Motivation:** mood, energy, a daily win, a one-line journal, your why, weekly goals you set yourself, a weekly review and a 28-day mood and energy chart.
+- **Home:** a month calendar with a marker per day (good, okay or hard day; workout done, rest or skipped; journal written; photo; dashed border when nothing was logged). Tap a day to see everything from it. Also the day at a glance, weekly goal bars, every logged day, and backup.
+- **Workout:** done, rest or skipped, type, minutes, effort and notes. Log the exact exercises by name (no weights or reps), with one-tap re-add of ones you use often. Post-workout photos for each day and a gallery. Week totals, streak and heatmap.
+- **Eating:** breakfast, lunch, dinner and snack with what you ate and whether it was on plan (meals on plan is counted for you), water and protein.
+- **Career:** focus minutes, what you studied, practice problems, applications, interviews and a next step.
+- **Motivation:** mood, energy, an overall day rating, a daily win, a four question journal, your why, weekly goals you set yourself, a weekly review and a 28-day mood and energy chart.
 - Forgiving streaks: one missed day never breaks a streak, two in a row do.
-- Export a JSON backup or a CSV (one row per day) and import a backup.
+- Export a JSON backup, a photos file, or a CSV (one row per day), and import them again.
+
+## Journal questions
+
+Four short questions, answered in two to four sentences each: name the feeling and what set it off, three good things and why they happened, what you would say to a friend who had your day, and one small thing for tomorrow. They are deliberately short and forward-looking. Research on writing after a separation found that long, open-ended writing about the split can slow recovery for people who ruminate.
+
+## Photos
+
+Photos are resized to about 1280 pixels and stored in the browser's IndexedDB on the device. They are not uploaded. Export them from Home to keep a copy.
 
 ## Files
 
 - `logic.js`: pure date, streak, heatmap and weekly summary logic.
 - `logic.test.js`: unit tests. Run `node --test logic.test.js`.
-- `app.js`: the screens. `sw.js`: offline cache. `insights/insights.py`: analysis of the CSV export.
+- `app.js`: the screens. `photos.js`: photo storage and resizing. `sw.js`: offline cache. `insights/insights.py`: analysis of the CSV export.
 
 ## Insights
 

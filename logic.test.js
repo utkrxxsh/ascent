@@ -106,7 +106,7 @@ test('weekFacts per domain counts this week only', () => {
     '2026-12-14': { workout: 'done', wMin: 999 },
   };
   const f = (dom) => Object.fromEntries(L.weekFacts(days, '2026-12-21', T, dom));
-  assert.deepStrictEqual(f('workout'), { Sessions: 2, Minutes: 60, 'Average effort': 3, 'Planned rest days': 0, Skipped: 0 });
+  assert.deepStrictEqual(f('workout'), { Sessions: 2, Minutes: 60, 'Different exercises': 0, 'Average effort': 3, 'Planned rest days': 0, Skipped: 0 });
   assert.strictEqual(f('eating')['Days with 2+ meals on plan'], 1);
   assert.strictEqual(f('eating')['Average meals on plan'], 2);
   assert.strictEqual(f('eating')['Average protein (g)'], '-');
@@ -119,6 +119,60 @@ test('weekFacts per domain counts this week only', () => {
 
 test('historyDates runs from today backwards', () => {
   assert.deepStrictEqual(L.historyDates({}, T, 3), ['2026-12-23', '2026-12-22', '2026-12-21']);
+});
+
+test('exercises: add, dedupe ignoring case, remove, clean', () => {
+  assert.deepStrictEqual(L.addExercise(undefined, '  Push   ups '), ['Push ups']);
+  assert.deepStrictEqual(L.addExercise(['Push ups'], 'push UPS'), ['Push ups']);
+  assert.deepStrictEqual(L.addExercise(['Squat'], ''), ['Squat']);
+  assert.deepStrictEqual(L.addExercise(['Squat'], 'Plank'), ['Squat', 'Plank']);
+  assert.deepStrictEqual(L.removeExercise(['Squat', 'Plank'], 'Squat'), ['Plank']);
+  assert.strictEqual(L.cleanExercise('x'.repeat(100)).length, 60);
+});
+
+test('exerciseCounts ranks by use and merges spellings', () => {
+  const days = {
+    '2026-12-20': { exercises: ['Squat', 'Plank'] },
+    '2026-12-21': { exercises: ['squat', 'Lunges'] },
+    '2026-12-22': { exercises: ['Plank', 'Squat'] },
+  };
+  assert.deepStrictEqual(L.exerciseCounts(days), [['Squat', 3], ['Plank', 2], ['Lunges', 1]]);
+});
+
+test('workout facts show the exercises and count different ones', () => {
+  const d = { workout: 'done', exercises: ['Squat', 'Plank'] };
+  assert.deepStrictEqual(L.describeDomain(d, 'workout'), ['Workout done', 'Exercises: Squat, Plank']);
+  const days = { '2026-12-21': { exercises: ['Squat', 'Plank'] }, '2026-12-22': { exercises: ['squat', 'Lunges'] } };
+  assert.strictEqual(Object.fromEntries(L.weekFacts(days, '2026-12-21', T, 'workout'))['Different exercises'], 3);
+});
+
+test('journal questions: four of them, counted when answered', () => {
+  assert.strictEqual(L.QUESTIONS.length, 4);
+  assert.deepStrictEqual(L.QUESTIONS.map(q => q.id), ['q1', 'q2', 'q3', 'q4']);
+  assert.strictEqual(L.answered({ q1: 'ok', q2: '   ', q4: 'x' }), 2);
+  assert.strictEqual(L.answered(undefined), 0);
+  assert.deepStrictEqual(L.describeDomain({ rating: 'bad', q1: 'a', q2: 'b' }, 'mood'), ['Hard day', 'Journal: 2 of 4 answered']);
+});
+
+test('monthGrid covers the month in whole Monday-first weeks', () => {
+  const g = L.monthGrid(2026, 11); // December 2026 starts on a Tuesday
+  assert.strictEqual(g.length, 5);
+  assert.ok(g.every(w => w.length === 7));
+  assert.strictEqual(g[0][0].date, '2026-11-30');
+  assert.strictEqual(g[0][0].inMonth, false);
+  assert.strictEqual(g[0][1].date, '2026-12-01');
+  assert.strictEqual(g[0][1].inMonth, true);
+  assert.strictEqual(g[4][6].date, '2027-01-03');
+  const feb = L.monthGrid(2027, 1); // February 2027 starts on a Monday and has 28 days
+  assert.strictEqual(feb.length, 4);
+  assert.strictEqual(feb[0][0].date, '2027-02-01');
+  assert.strictEqual(L.monthGrid(2026, 0).flat().filter(c => c.inMonth).length, 31);
+});
+
+test('dayMarkers', () => {
+  assert.deepStrictEqual(L.dayMarkers(undefined, 0), { logged: false, rating: null, workout: null, journal: false, photos: false });
+  assert.deepStrictEqual(L.dayMarkers({ rating: 'good', workout: 'skip', q3: 'x' }, 2), { logged: true, rating: 'good', workout: 'skip', journal: true, photos: true });
+  assert.strictEqual(L.dayMarkers({ journal: 'old one liner' }, 0).journal, true);
 });
 
 test('normalizeGoals fills defaults and rejects bad values', () => {
