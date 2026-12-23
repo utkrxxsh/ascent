@@ -838,8 +838,8 @@ function renderWorkout() {
   ${dayNav(t, 'Workout')}
   <div class="card"><h2>What I did</h2>
     ${choice('workout', d.workout, [['done', '\u2713 Done'], ['rest', '\u25CB Planned rest'], ['skip', '\u2715 Skipped']], false, 'status')}
-    <label>Type</label>
-    ${choice('wtype', d.wtype, ['Strength', 'Run', 'Walk', 'Cycle', 'Yoga', 'Sport', 'Other'].map(x => [x, x]))}
+    <label>Type (pick all that apply)</label>
+    <div class="row wrap" data-f="wtype" data-multi="1">${['Strength', 'Run', 'Walk', 'Cycle', 'Yoga', 'Sport', 'Other'].map(x => `<button data-v="${x}" aria-pressed="${L.workoutTypes(d.wtype).includes(x)}" class="${L.workoutTypes(d.wtype).includes(x) ? 'sel' : ''}">${x}</button>`).join('')}</div>
     ${stepRow('\u23F1\uFE0F', 'Minutes', 'wMin', d, { step: 5, unit: 'min', start: 30 })}
     <label>Effort (1 easy, 5 all out)</label>${scale('wInt', d.wInt, 5, 1, 'ramp')}
     ${textField('Notes (how it felt)', 'wNote', d, 'Felt strong')}
@@ -991,7 +991,7 @@ function csv() {
     const d = db.days[k];
     return [k, d.rating || '', n(d.mood), n(d.energy), q(d.win), d.morning ? 1 : '', n(d.readMin), n(d.medMin), n(d.runKm), n(d.sleep),
       d.smoked || '', n(d.smokeN), d.drank || '', n(d.drinkN),
-      d.workout || '', q(d.wtype), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote), n(d.weight),
+      d.workout || '', q(L.workoutTypes(d.wtype).join(' | ')), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote), n(d.weight),
       n(d.meals), slot(d, 'breakfast'), slot(d, 'lunch'), slot(d, 'dinner'), slot(d, 'snack'),
       n(d.careerMin), q(d.topic), n(d.problems), n(d.apps), n(d.interviews), q(d.careerStep),
       q(d.q1), q(d.q2), q(d.q3), q(d.q4), q(d.journal), photoIds(k).length].join(',');
@@ -1263,6 +1263,14 @@ view.addEventListener('click', e => {
     const was = (day(cur()).eat || {})[slot] && day(cur()).eat[slot].ok;
     setEat(slot, 'ok', was === want ? undefined : want);
     return draw();
+  }
+  const mb = e.target.closest('.row[data-multi] button[data-v]');
+  if (mb) {
+    const next = L.toggleWorkoutType(day(cur()).wtype, mb.dataset.v);
+    setField('wtype', next.length ? next : undefined);
+    mb.classList.toggle('sel', next.includes(mb.dataset.v));
+    mb.setAttribute('aria-pressed', String(next.includes(mb.dataset.v)));
+    return;
   }
   const b = e.target.closest('.row button[data-v]');
   if (b) {

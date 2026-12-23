@@ -279,3 +279,11 @@ test('weightSeries and weightStats', () => {
   assert.deepStrictEqual([s.latest, s.change, s.min, s.max, s.count], [78, -2, 78, 80, 3]);
   assert.strictEqual(L.weightStats([]), null);
 });
+
+test('workout types are multi select and accept old single strings', () => {
+  assert.deepStrictEqual(L.workoutTypes('Run'), ['Run']);
+  assert.deepStrictEqual(L.workoutTypes(undefined), []);
+  assert.deepStrictEqual(L.toggleWorkoutType('Run', 'Strength'), ['Run', 'Strength']);
+  assert.deepStrictEqual(L.toggleWorkoutType(['Run', 'Strength'], 'Run'), ['Strength']);
+  assert.ok(L.describeDay({ workout: 'done', wtype: ['Run', 'Yoga'] }).join(' ').includes('Run, Yoga'));
+});

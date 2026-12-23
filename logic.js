@@ -248,7 +248,8 @@
     } else if (domain === 'workout') {
       if (d.workout) {
         const name = { done: 'Workout done', rest: 'Planned rest', skip: 'Workout skipped' }[d.workout];
-        out.push(d.wtype ? `${name} (${d.wtype})` : name);
+        const wt = workoutTypes(d.wtype);
+        out.push(wt.length ? `${name} (${wt.join(', ')})` : name);
       }
       if (d.exercises && d.exercises.length) out.push(`Exercises: ${d.exercises.join(', ')}`);
       if (d.wMin) out.push(`${d.wMin} min`);
@@ -318,6 +319,17 @@
       ['Days journaled', list.filter(d => answered(d) > 0).length], ['Wins noted', list.filter(d => d.win).length]];
   }
 
+  // Workout types as a list. Older entries stored a single string.
+  function workoutTypes(v) {
+    if (Array.isArray(v)) return v.filter(x => typeof x === 'string' && x);
+    return typeof v === 'string' && v ? [v] : [];
+  }
+
+  function toggleWorkoutType(v, name) {
+    const cur = workoutTypes(v);
+    return cur.includes(name) ? cur.filter(x => x !== name) : [...cur, name];
+  }
+
   // Weight in kg from what the user typed. Accepts a comma or a dot. Returns undefined when not usable.
   function parseWeight(text) {
     const n = Number(String(text == null ? '' : text).trim().replace(',', '.'));
@@ -351,6 +363,6 @@
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
     HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,
-    parseWeight, weightSeries, weightStats,
+    parseWeight, weightSeries, weightStats, workoutTypes, toggleWorkoutType,
   };
 });
