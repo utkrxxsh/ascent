@@ -193,3 +193,5 @@ details.q label{margin:8px 0 6px;color:var(--tx);font-size:14px}
 .sheet{background:var(--card);border:1px solid var(--bd);border-radius:20px 20px 0 0;padding:18px 16px 22px;width:100%;max-width:560px;max-height:92vh;overflow:auto;animation:rise .25s both}
 .sheet h2{margin:0 0 8px;font-size:18px;text-transform:none;letter-spacing:0;color:var(--tx)}
 .full{width:100%;max-height:60vh;object-fit:contain;border-radius:12px;background:#0e161e}
+.card.warn{border-color:#8a6e2e;background:linear-gradient(135deg,#3a2f14,var(--card))}
+.card.warn h2{color:var(--ac2)}

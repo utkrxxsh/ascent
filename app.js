@@ -1,6 +1,7 @@
 const KEY = 'ascent-v1';
 const L = window.AscentLogic;
 const P = window.AscentPhotos;
+const Z = window.AscentZip;
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 let tab = 'home';
@@ -9,6 +10,9 @@ let historyCount = 30;
 let calMonth = null; // { y, m } being shown on the calendar, or null for this month
 let matrixWeeks = 4;
 let photoUrls = [];
+let backupOpen = false; // keep the Backup section open on Home
+let prepared = null; // a backup file that is built and ready to hand to the share sheet
+let preparing = false;
 
 const load = () => {
   const d = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -223,6 +227,7 @@ function renderHome() {
   view.innerHTML = `
   ${dayNav(t, 'Today')}
   <div class="card hero" id="hero">${heroInner(t)}</div>
+  ${isToday ? backupBanner() : ''}
   ${isToday && why ? `<div class="card focus"><h2>My why</h2><div>${esc(why)}</div></div>` : ''}
   ${isToday && focus ? `<div class="card focus"><h2>This week's focus</h2><div>${esc(focus)}</div></div>` : ''}
   ${habitsCard(d)}
@@ -244,19 +249,137 @@ function renderHome() {
         ${f.length ? `<div>${f.map(esc).join(' &middot; ')}</div>` : '<div class="note">Nothing logged. Tap to add.</div>'}</article>`;
     }).join('')}
     ${more ? '<button class="btn alt" id="moreHistory">Show older days</button>' : ''}`, false)}
-  ${fold('Backup', `<p class="note">Data lives only on this phone. Export now and then, and before clearing Safari data or changing phones. Photos are exported separately because the file is large.</p>
-    <button class="btn" id="exp">Export backup</button>
-    <button class="btn alt" id="expPhotos">Export photos</button>
-    <button class="btn alt" id="csv">Export CSV for insights</button>
-    <button class="btn alt" id="imp">Import a backup or photos file</button>
-    <input type="file" id="file" accept="application/json" hidden>`, false)}`;
-  $('#exp').onclick = () => download(`ascent-${today()}.json`, JSON.stringify(db), 'application/json');
-  $('#expPhotos').onclick = () => exportPhotos().catch(() => alert('Could not export the photos.'));
+  ${fold('Backup', backupBody(), backupOpen || !!prepared || preparing)}`;
   $('#csv').onclick = () => download(`ascent-${today()}.csv`, csv(), 'text/csv');
   $('#imp').onclick = () => $('#file').click();
   $('#file').onchange = async e => {
-    try { await importFile(e.target.files[0]); draw(); } catch { alert('Not a valid Ascent file.'); }
+    try { await importFile(e.target.files[0]); draw(); alert('Restored.'); } catch (err) { alert('Could not restore that file: ' + (err && err.message ? err.message : 'not an Ascent backup')); }
   };
+  [['prepBackup', prepareBackup], ['bnPrep', prepareBackup], ['shareBackup', shareBackup], ['bnShare', shareBackup],
+    ['dlBackup', downloadPrepared], ['bnDl', downloadPrepared]].forEach(([id, fn]) => {
+    const el = $('#' + id);
+    if (el) el.onclick = () => fn();
+  });
+  $('#persist').onclick = () => askPersist();
+  updateStorageStatus();
+}
+
+const mb = n => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
+const daysSince = k => Math.floor((new Date(today() + 'T12:00:00') - new Date(k + 'T12:00:00')) / 864e5);
+
+// Shown at the top of Home when a backup is a week old or missing, and while one is being made,
+// so the whole flow is one tap away without scrolling to the Backup section.
+function backupBanner() {
+  const logged = Object.keys(db.days).some(k => Object.keys(db.days[k]).length);
+  if (!logged) return '';
+  const last = db.settings.lastBackup, age = last ? daysSince(last) : null;
+  const due = !last || age >= 7;
+  if (!due && !prepared && !preparing) return '';
+  return `<div class="card warn"><h2>${due ? 'Back up your data' : 'Backup'}</h2>
+    ${due ? `<p>${last ? `Your last backup was ${age} days ago.` : 'You have not backed up yet.'} Everything, including photos, lives only in this browser.</p>` : ''}
+    ${preparing ? '<p class="note">Preparing your backup&hellip;</p>' : prepared
+    ? `<p class="note">Ready: ${prepared.photos} photo${prepared.photos === 1 ? '' : 's'}, ${mb(prepared.size)}.</p>
+       <button class="btn" id="bnShare">Save to Files</button><button class="btn alt" id="bnDl">Download instead</button>`
+    : '<button class="btn" id="bnPrep">Prepare backup</button>'}</div>`;
+}
+
+function backupBody() {
+  const last = db.settings.lastBackup, age = last ? daysSince(last) : null;
+  const status = last ? `Last backup: ${age === 0 ? 'today' : age + ' day' + (age === 1 ? '' : 's') + ' ago'} (${last}).` : 'No backup yet.';
+  const nPhotos = Object.values(db.photos).reduce((a, l) => a + l.length, 0);
+  return `<p class="note">Everything lives in this browser on your phone. An iPhone web app cannot save quietly in the background, so a backup is one tap. It builds a single file with your entries and every photo as a normal image, then opens the share sheet. Choose <b>Save to Files</b>, then iCloud Drive or On My iPhone.</p>
+    <p><b>${status}</b></p>
+    ${preparing ? '<p class="note">Preparing your backup&hellip;</p>' : prepared
+    ? `<p class="note">Ready: ${prepared.photos} photo${prepared.photos === 1 ? '' : 's'}, ${mb(prepared.size)}.</p>
+       <button class="btn" id="shareBackup">Save to Files</button>
+       <button class="btn alt" id="dlBackup">Download instead</button>`
+    : `<button class="btn" id="prepBackup">Prepare backup (${nPhotos} photo${nPhotos === 1 ? '' : 's'})</button>`}
+    <button class="btn alt" id="imp">Restore from a backup file</button>
+    <input type="file" id="file" accept=".zip,.json,application/zip,application/json" hidden>
+    <p class="note">Restoring replaces the entries on this phone with the ones in the file, and adds its photos.</p>
+    <button class="btn alt" id="csv">Export CSV for insights</button>
+    <h3>Storage on this phone</h3>
+    <p class="note" id="storageStatus">Checking&hellip;</p>
+    <button class="btn alt" id="persist">Ask Safari to keep my data</button>`;
+}
+
+async function updateStorageStatus() {
+  const el = $('#storageStatus');
+  if (!el) return;
+  try {
+    const parts = [];
+    const standalone = (typeof navigator !== 'undefined' && navigator.standalone === true) ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    parts.push(standalone ? 'Opened from the Home Screen icon.' : 'Opened in a Safari tab. Add it to the Home Screen for safer storage.');
+    if (navigator.storage && navigator.storage.persisted) {
+      parts.push((await navigator.storage.persisted()) ? 'Safari has agreed to keep this data.' : 'Safari has not promised to keep this data.');
+    }
+    if (navigator.storage && navigator.storage.estimate) {
+      const e = await navigator.storage.estimate();
+      if (e && e.quota) parts.push(`Using ${mb(e.usage || 0)} of about ${mb(e.quota)}.`);
+    }
+    el.textContent = parts.join(' ');
+  } catch { el.textContent = 'Could not read storage details on this browser.'; }
+}
+
+async function askPersist() {
+  let granted = false;
+  try { granted = !!(navigator.storage && navigator.storage.persist && await navigator.storage.persist()); } catch { granted = false; }
+  alert(granted ? 'Safari agreed to keep your data.' : 'Safari did not agree. Keep making backups to Files.');
+  await updateStorageStatus();
+}
+
+function downloadFile(file) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name; a.click();
+}
+
+function downloadPrepared() {
+  if (!prepared) return;
+  downloadFile(prepared.file);
+  markBackedUp();
+}
+
+function markBackedUp() {
+  db.settings.lastBackup = today();
+  prepared = null;
+  save(db);
+  draw();
+}
+
+async function buildBackup() {
+  const enc = new TextEncoder();
+  const files = [{ name: 'ascent-data.json', data: enc.encode(JSON.stringify(db)) }];
+  let photos = 0;
+  for (const [date, ids] of Object.entries(db.photos)) {
+    for (const id of ids) {
+      const b = await P.get(id);
+      if (!b) continue;
+      files.push({ name: `photos/${date}/${id}.jpg`, data: new Uint8Array(await b.arrayBuffer()) });
+      photos++;
+    }
+  }
+  const bytes = Z.makeZip(files);
+  return { file: new File([bytes], `ascent-backup-${today()}.zip`, { type: 'application/zip' }), size: bytes.length, photos };
+}
+
+async function prepareBackup() {
+  preparing = true; backupOpen = true; draw();
+  try { prepared = await buildBackup(); } catch { alert('Could not build the backup.'); }
+  preparing = false;
+  draw();
+}
+
+// Must run straight from the tap: iPhone refuses to open the share sheet after any waiting.
+function shareBackup() {
+  const f = prepared && prepared.file;
+  if (!f) return;
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    navigator.share({ files: [f], title: 'Ascent backup' }).then(markBackedUp).catch(e => {
+      if (e && e.name !== 'AbortError') { downloadFile(f); markBackedUp(); }
+    });
+  } else { downloadFile(f); markBackedUp(); }
 }
 
 const thumb = (id, date) => `<img class="thumb" data-photo="${id}" data-pdate="${date}" alt="Photo from ${date}" role="button" tabindex="0">`;
@@ -431,16 +554,34 @@ function csv() {
   return [head, ...rows].join('\n');
 }
 
-async function exportPhotos() {
-  const data = {};
-  for (const ids of Object.values(db.photos)) {
-    for (const id of ids) { const b = await P.get(id); if (b) data[id] = await P.toDataURL(b); }
+const union = (...lists) => [...new Set([].concat(...lists.map(l => l || [])))];
+
+// Restores a backup made by this app: entries, settings, and every photo stored in the zip.
+async function importZip(bytes) {
+  const entries = Z.readZip(bytes);
+  const dataEntry = entries.find(e => e.name === 'ascent-data.json');
+  if (!dataEntry) throw new Error('this zip has no Ascent data in it');
+  const data = JSON.parse(new TextDecoder().decode(dataEntry.data));
+  if (!data.days) throw new Error('this zip has no Ascent data in it');
+  const found = {};
+  for (const e of entries) {
+    const m = /^photos\/([^/]+)\/(.+)\.jpg$/.exec(e.name);
+    if (!m) continue;
+    await P.put(m[2], new Blob([e.data], { type: 'image/jpeg' }));
+    (found[m[1]] = found[m[1]] || []).push(m[2]);
   }
-  download(`ascent-photos-${today()}.json`, JSON.stringify({ kind: 'ascent-photos', index: db.photos, data }), 'application/json');
+  const photos = {};
+  new Set([...Object.keys(data.photos || {}), ...Object.keys(found), ...Object.keys(db.photos)]).forEach(date => {
+    photos[date] = union((data.photos || {})[date], found[date], db.photos[date]);
+  });
+  localStorage.setItem(KEY, JSON.stringify(Object.assign({}, data, { photos })));
+  db = load();
 }
 
 async function importFile(file) {
-  const data = JSON.parse(await file.text());
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (buf[0] === 0x50 && buf[1] === 0x4b) return importZip(buf);
+  const data = JSON.parse(new TextDecoder().decode(buf));
   if (data.kind === 'ascent-photos') {
     for (const [id, url] of Object.entries(data.data || {})) await P.put(id, await P.fromDataURL(url));
     for (const [date, ids] of Object.entries(data.index || {})) {
@@ -496,10 +637,19 @@ function openPhoto(id, date) {
   o.className = 'overlay';
   o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Photo from ${date}">
     <h2>${niceDate(date)}</h2><img class="full" data-photo="${id}" alt="Photo from ${date}">
+    <button class="btn" id="savePhoto">Save to Photos</button>
     <button class="btn alt" id="closePhoto">Close</button>
     <button class="btn danger" id="delPhoto">Delete this photo</button></div>`;
   document.body.appendChild(o);
   hydratePhotos(o);
+  // Built ahead of the tap, because the share sheet only opens straight from a tap.
+  let photoFile = null;
+  P.get(id).then(b => { if (b) photoFile = new File([b], `ascent-${date}-${id.slice(-4)}.jpg`, { type: 'image/jpeg' }); });
+  $('#savePhoto', o).onclick = () => {
+    if (!photoFile) return;
+    if (navigator.canShare && navigator.canShare({ files: [photoFile] })) navigator.share({ files: [photoFile] }).catch(() => {});
+    else downloadFile(photoFile);
+  };
   $('#closePhoto', o).onclick = () => o.remove();
   $('#delPhoto', o).onclick = async () => {
     if (!confirm('Delete this photo? This cannot be undone.')) return;
