@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Ascent">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1c4a43"/>
+      <stop offset="1" stop-color="#0b1219"/>
+    </linearGradient>
+    <linearGradient id="peak" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#3fb5a0"/>
+      <stop offset="1" stop-color="#9ff5e0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.25" r="0.6">
+      <stop offset="0" stop-color="#3fb5a0" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#3fb5a0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <rect width="64" height="64" rx="15" fill="url(#glow)"/>
+  <path d="M11 49 L32 14 L53 49" fill="none" stroke="url(#peak)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="18 42 27 35 33 39 43 27" fill="none" stroke="#f0b84a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="43" cy="27" r="3.8" fill="#f0b84a"/>
+  <circle cx="43" cy="27" r="1.4" fill="#0b1219"/>
+</svg>

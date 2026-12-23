@@ -262,3 +262,20 @@ test('weekProgress counts this week only and caps the ratio at 1', () => {
   assert.strictEqual(p.eatingDays.value, 2);
   assert.strictEqual(p.eatingDays.target, 5);
 });
+
+test('parseWeight accepts dot or comma and rejects nonsense', () => {
+  assert.strictEqual(L.parseWeight('72.5'), 72.5);
+  assert.strictEqual(L.parseWeight(' 72,46 '), 72.5);
+  assert.strictEqual(L.parseWeight(80), 80);
+  ['', 'abc', '5', '1000', null, undefined].forEach(v => assert.strictEqual(L.parseWeight(v), undefined));
+});
+
+test('weightSeries and weightStats', () => {
+  const days = { '2026-01-01': { weight: 80 }, '2026-01-10': { weight: '79,2' }, '2026-01-20': { weight: 78 }, '2026-01-21': {}, '2026-02-01': { weight: 70 } };
+  const all = L.weightSeries(days, '2026-01-25', null);
+  assert.deepStrictEqual(all.map(p => p.kg), [80, 79.2, 78]);
+  assert.deepStrictEqual(L.weightSeries(days, '2026-01-25', 10).map(p => p.date), ['2026-01-20']);
+  const s = L.weightStats(all);
+  assert.deepStrictEqual([s.latest, s.change, s.min, s.max, s.count], [78, -2, 78, 80, 3]);
+  assert.strictEqual(L.weightStats([]), null);
+});

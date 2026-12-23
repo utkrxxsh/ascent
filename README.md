@@ -7,7 +7,9 @@ Plain HTML, CSS and JavaScript with no build step. It works offline, and entries
 
 Five tabs. Every tab has day arrows, so you can open and fix any past day.
 
-- **Menu (top right):** a side drawer with Sync with Dropbox, App lock and Manual backup, kept off the Home screen. The dot on the button is green when synced, amber when sync is off and red when it needs attention.
+- **Weight:** type your weight in kg on the Workout tab (a comma or dot both work). The menu has a line graph with 1M, 3M, 1Y and All ranges, plus latest, change, lowest and highest.
+- **Greeting:** Home says "Good morning, Utkarsh" and a short welcome shows on launch. Change the name in the menu.
+- **Menu (top right):** a side drawer with Weight, Your name, Sync with Dropbox, App lock and Manual backup, kept off the Home screen. The dot on the button is green when synced, amber when sync is off and red when it needs attention.
 - **Home:** a progress ring for the day's habits, then tap-to-log habit rows: morning exercise (switch), reading, meditation, running and sleep (steppers), and yes or no questions for smoking and alcohol, each with an optional count. Below that: a day rating, tiles for each area, the **habit heatmap**, a month calendar, weekly goal bars, every logged day and backup.
 - **Habit heatmap:** one strip per habit (morning exercise, reading, workout, meditation, running, healthy eating, sleep, smoke-free, alcohol-free) over 2, 4, 8 or 12 weeks, with how often you did it and the current streak. Darker is better. Grey means nothing was recorded.
 - **Calendar:** a marker per day (good, okay or hard; workout done, rest or skipped; journal; photo; dashed border when nothing was logged). Tap a day to see everything from it.

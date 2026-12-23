@@ -318,6 +318,27 @@
       ['Days journaled', list.filter(d => answered(d) > 0).length], ['Wins noted', list.filter(d => d.win).length]];
   }
 
+  // Weight in kg from what the user typed. Accepts a comma or a dot. Returns undefined when not usable.
+  function parseWeight(text) {
+    const n = Number(String(text == null ? '' : text).trim().replace(',', '.'));
+    if (!isFinite(n) || n < 20 || n > 400) return undefined;
+    return Math.round(n * 10) / 10;
+  }
+
+  // [{date, kg}] oldest first, within the last `range` days (null = everything).
+  function weightSeries(days, today, range) {
+    const from = range ? shift(today, -(range - 1)) : '';
+    return Object.keys(days).filter(k => k <= today && k >= from && parseWeight(days[k].weight) !== undefined).sort()
+      .map(k => ({ date: k, kg: parseWeight(days[k].weight) }));
+  }
+
+  function weightStats(series) {
+    if (!series.length) return null;
+    const kgs = series.map(p => p.kg), r = x => Math.round(x * 10) / 10;
+    return { latest: series[series.length - 1].kg, first: series[0].kg, change: r(series[series.length - 1].kg - series[0].kg),
+      min: Math.min(...kgs), max: Math.max(...kgs), count: series.length };
+  }
+
   // Dates from today back `count` days, then extended to the oldest logged day within `count`.
   function historyDates(days, today, count) {
     const out = [];
@@ -330,5 +351,6 @@
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
     HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,
+    parseWeight, weightSeries, weightStats,
   };
 });

@@ -64,7 +64,7 @@ function choice(name, val, opts, wrap = true, extra = '') {
 const faces = (name, val) => `<div class="row faces" data-f="${name}">${FACES.map((f, i) =>
   `<button data-v="${i + 1}" class="${val === i + 1 ? 'sel' : ''}" aria-label="${name} ${i + 1} of 5">${f}</button>`).join('')}</div>`;
 const textField = (label, f, d, ph = '') =>
-  `<label>${label}</label><input type="text" data-f="${f}" value="${esc(d[f])}" placeholder="${esc(ph)}">`;
+  `<label>${label}</label><div class="field"><input type="text" data-f="${f}" value="${esc(d[f])}" placeholder="${esc(ph)}"></div>`;
 const ratingRow = d => choice('rating', d.rating, [['good', '\u{1F60A} Good'], ['ok', '\u{1F610} Okay'], ['bad', '\u{1F623} Hard']], false, 'rating');
 
 const stepText = (v, unit) => (v > 0 ? `${v}${unit ? ' ' + unit : ''}` : '\u2013');
@@ -203,10 +203,13 @@ function tile(domain, tabName, title, icon, d) {
     <h3><span>${icon}</span> ${title}</h3><div>${f.length ? f.slice(0, 3).map(esc).join('<br>') : '<span class="note">Not logged</span>'}</div></article>`;
 }
 
+const userName = () => (db.settings.name === undefined ? 'Utkarsh' : String(db.settings.name).trim());
+
 function heroInner(t) {
   const sc = L.habitScore(day(t)), frac = sc.done / sc.total, R = 34, C = 2 * Math.PI * R, isToday = t === today();
   const hr = new Date().getHours();
-  const title = isToday ? (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') : niceDate(t);
+  const nm = userName();
+  const title = isToday ? (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (nm ? ', ' + esc(nm) : '') : niceDate(t);
   const line = sc.done === 0 ? 'Tap a habit below to get going.' : sc.done === sc.total ? 'Every habit done. Nice work.'
     : `${sc.total - sc.done} ${isToday ? 'to go today' : 'not done'}.`;
   return `<svg class="ring" viewBox="0 0 80 80" role="img" aria-label="${sc.done} of ${sc.total} habits done">
@@ -310,9 +313,61 @@ function manualBackupBody() {
 /* ---------- side drawer: sync, lock and backup ---------- */
 let drawerEl = null;
 
+let weightRange = 90;
+const WRANGES = [[30, '1M'], [90, '3M'], [365, '1Y'], [0, 'All']];
+
+function weightBody() {
+  const series = L.weightSeries(db.days, today(), weightRange || null), st = L.weightStats(series);
+  const chips = `<div class="chips">${WRANGES.map(([n, l]) => `<button class="chip${n === weightRange ? ' on' : ''}" data-wr="${n}">${l}</button>`).join('')}</div>`;
+  if (!st) return `${chips}<p class="note">No weight entries in this range. Add one on the Workout tab and the line appears here.</p>`;
+  const ch = st.change > 0 ? '+' + st.change : String(st.change);
+  return `${chips}<canvas id="wc" width="640" height="280" role="img" aria-label="Weight line graph"></canvas>
+    <div class="wstats"><div><b>${st.latest}</b><small>Latest kg</small></div><div><b>${series.length > 1 ? ch : '\u2013'}</b><small>Change</small></div>
+    <div><b>${st.min}</b><small>Lowest</small></div><div><b>${st.max}</b><small>Highest</small></div></div>
+    <p class="note">${st.count} entr${st.count === 1 ? 'y' : 'ies'} in this range.</p>`;
+}
+
+function drawWeight() {
+  const c = drawerEl && drawerEl.querySelector('#wc'); if (!c || !c.getContext) return;
+  const series = L.weightSeries(db.days, today(), weightRange || null); if (!series.length) return;
+  const g = c.getContext('2d'), W = c.width, H = c.height, padL = 44, padR = 14, padT = 14, padB = 28;
+  const kgs = series.map(p => p.kg);
+  let lo = Math.min(...kgs), hi = Math.max(...kgs);
+  if (hi - lo < 2) { lo -= 1; hi += 1; }
+  const m = (hi - lo) * 0.15; lo -= m; hi += m;
+  const dayN = d => Math.round(Date.parse(d + 'T00:00:00Z') / 86400000);
+  const x0 = dayN(series[0].date), span = Math.max(1, dayN(series[series.length - 1].date) - x0);
+  const X = p => series.length === 1 ? (padL + W - padR) / 2 : padL + (dayN(p.date) - x0) / span * (W - padL - padR);
+  const Y = v => padT + (hi - v) / (hi - lo) * (H - padT - padB);
+  g.clearRect(0, 0, W, H);
+  g.font = '20px -apple-system, system-ui, sans-serif'; g.fillStyle = '#8aa0b2'; g.strokeStyle = '#243445'; g.lineWidth = 1;
+  for (let i = 0; i < 4; i++) {
+    const v = lo + (hi - lo) * i / 3, y = Y(v);
+    g.beginPath(); g.moveTo(padL, y); g.lineTo(W - padR, y); g.stroke();
+    g.textAlign = 'right'; g.fillText(v.toFixed(1), padL - 6, y + 6);
+  }
+  g.textAlign = 'left'; g.fillText(series[0].date.slice(5), padL, H - 6);
+  g.textAlign = 'right'; g.fillText(series[series.length - 1].date.slice(5), W - padR, H - 6);
+  const grad = g.createLinearGradient(0, padT, 0, H - padB);
+  grad.addColorStop(0, 'rgba(63,181,160,.35)'); grad.addColorStop(1, 'rgba(63,181,160,0)');
+  if (series.length > 1) {
+    g.beginPath(); series.forEach((p, i) => (i ? g.lineTo(X(p), Y(p.kg)) : g.moveTo(X(p), Y(p.kg))));
+    g.lineTo(X(series[series.length - 1]), H - padB); g.lineTo(X(series[0]), H - padB); g.closePath(); g.fillStyle = grad; g.fill();
+    g.beginPath(); series.forEach((p, i) => (i ? g.lineTo(X(p), Y(p.kg)) : g.moveTo(X(p), Y(p.kg))));
+    g.strokeStyle = '#3fb5a0'; g.lineWidth = 4; g.lineJoin = 'round'; g.stroke();
+  }
+  series.forEach((p, i) => {
+    g.beginPath(); g.arc(X(p), Y(p.kg), i === series.length - 1 ? 7 : 4.5, 0, 7);
+    g.fillStyle = i === series.length - 1 ? '#e0a458' : '#3fb5a0'; g.fill();
+  });
+}
+
 function drawerHtml() {
-  return `<aside class="drawer" role="dialog" aria-modal="true" aria-label="Sync, lock and backup">
-    <div class="dhead"><h2>Sync, lock and backup</h2><button class="chip" data-close aria-label="Close">&times;</button></div>
+  return `<aside class="drawer" role="dialog" aria-modal="true" aria-label="Menu">
+    <div class="dhead"><h2>Menu</h2><button class="chip" data-close aria-label="Close">&times;</button></div>
+    <div class="card"><h2>Weight</h2>${weightBody()}</div>
+    <div class="card"><h2>Your name</h2><label for="nameIn">Shown in the greeting</label>
+      <div class="field"><input id="nameIn" type="text" data-s="name" value="${esc(userName())}" placeholder="Your name" maxlength="30" autocomplete="off"></div></div>
     <div class="card"><h2>Sync with Dropbox</h2>${syncBody()}</div>
     <div class="card"><h2>App lock</h2>${lockBody()}</div>
     <div class="card"><h2>Manual backup</h2>${manualBackupBody()}</div>
@@ -331,6 +386,7 @@ function bindDrawer() {
   });
   bindSync();
   bindLock();
+  drawWeight();
   $('#persist').onclick = () => askPersist();
   updateStorageStatus();
 }
@@ -351,8 +407,14 @@ function openDrawer() {
   drawerEl = document.createElement('div');
   drawerEl.className = 'drawerwrap';
   // Taps inside the drawer do not reach the screen's own listener, so the drawer handles the ones it needs.
+  drawerEl.oninput = e => {
+    const t = e.target;
+    if (t.dataset && t.dataset.s) { db.settings[t.dataset.s] = t.value; touchOther(); save(db); const h = $('#hero'); if (h && tab === 'home') h.innerHTML = heroInner(cur()); }
+  };
   drawerEl.onclick = e => {
     if (e.target === drawerEl || e.target.closest('[data-close]')) return closeDrawer();
+    const wr = e.target.closest('[data-wr]');
+    if (wr) { weightRange = Number(wr.dataset.wr); return paintDrawer(); }
     const la = e.target.closest('[data-after]');
     if (la) setAutoLock(Number(la.dataset.after));
   };
@@ -755,6 +817,19 @@ function shareBackup() {
 
 const thumb = (id, date) => `<img class="thumb" data-photo="${id}" data-pdate="${date}" alt="Photo from ${date}" role="button" tabindex="0">`;
 
+function lastWeightBefore(t) {
+  const s = L.weightSeries(db.days, shift(t, -1), null);
+  return s.length ? s[s.length - 1] : null;
+}
+
+function weightEntryCard(d, t) {
+  const prev = lastWeightBefore(t);
+  const note = prev ? `Last logged: ${prev.kg} kg on ${niceDate(prev.date)}. The graph is in the menu.` : 'Type it in kg. The graph is in the menu.';
+  return `<div class="card"><h2>Weight</h2>
+    <div class="field unit" data-unit="kg"><input type="text" inputmode="decimal" autocomplete="off" data-f="weight" value="${esc(d.weight ?? '')}" placeholder="e.g. 72.5" aria-label="Weight in kg"></div>
+    <p class="note" id="wHint">${note}</p></div>`;
+}
+
 function renderWorkout() {
   const t = cur(), d = day(t), ex = d.exercises || [], ids = photoIds(t);
   const common = L.exerciseCounts(db.days).map(([n]) => n).filter(n => !ex.some(x => x.toLowerCase() === n.toLowerCase())).slice(0, 12);
@@ -769,6 +844,7 @@ function renderWorkout() {
     <label>Effort (1 easy, 5 all out)</label>${scale('wInt', d.wInt, 5, 1, 'ramp')}
     ${textField('Notes (how it felt)', 'wNote', d, 'Felt strong')}
   </div>
+  ${weightEntryCard(d, t)}
   <div class="card"><h2>Exercises I did</h2>
     ${ex.length ? `<div class="tags">${ex.map(x => `<span class="tag">${esc(x)}<button class="x" data-rmex="${esc(x)}" aria-label="Remove ${esc(x)}">&times;</button></span>`).join('')}</div>` : '<p class="note">None added yet.</p>'}
     <div class="addrow"><input type="text" id="exInput" placeholder="Exercise name, e.g. Push ups" maxlength="60" enterkeyhint="done"><button class="btn" id="addEx">Add</button></div>
@@ -909,13 +985,13 @@ function drawChart() {
 /* ---------- export and import ---------- */
 function csv() {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', n = v => v ?? '';
-  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,meals_on_plan,breakfast,lunch,dinner,snack,career_minutes,topic,problems_solved,applications,interviews,career_step,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
+  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,body_weight,meals_on_plan,breakfast,lunch,dinner,snack,career_minutes,topic,problems_solved,applications,interviews,career_step,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
   const slot = (d, k) => q(d.eat && d.eat[k] && d.eat[k].text ? d.eat[k].text + (d.eat[k].ok === false ? ' (off plan)' : '') : '');
   const rows = Object.keys(db.days).sort().map(k => {
     const d = db.days[k];
     return [k, d.rating || '', n(d.mood), n(d.energy), q(d.win), d.morning ? 1 : '', n(d.readMin), n(d.medMin), n(d.runKm), n(d.sleep),
       d.smoked || '', n(d.smokeN), d.drank || '', n(d.drinkN),
-      d.workout || '', q(d.wtype), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote),
+      d.workout || '', q(d.wtype), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote), n(d.weight),
       n(d.meals), slot(d, 'breakfast'), slot(d, 'lunch'), slot(d, 'dinner'), slot(d, 'snack'),
       n(d.careerMin), q(d.topic), n(d.problems), n(d.apps), n(d.interviews), q(d.careerStep),
       q(d.q1), q(d.q2), q(d.q3), q(d.q4), q(d.journal), photoIds(k).length].join(',');
@@ -1113,7 +1189,21 @@ function flip(sw) {
 
 /* ---------- events ---------- */
 const SCREENS = { home: renderHome, workout: renderWorkout, eating: renderEating, career: renderCareer, motivation: renderMotivation };
-function draw() { SCREENS[tab](); hydratePhotos(); paintDrawer(); paintMenuDot(); }
+function draw() { SCREENS[tab](); autosizeAll(); hydratePhotos(); paintDrawer(); paintMenuDot(); }
+
+function showSplash() {
+  if (lockCfg() || !document.body || !document.body.appendChild || !document.createElement) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = document.createElement('div');
+  el.className = 'splash';
+  el.innerHTML = `<img src="logo.svg" alt="" width="84" height="84"><div class="sw">Welcome${userName() ? ', ' + esc(userName()) : ''}</div>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('out'), 1100);
+  setTimeout(() => el.remove(), 1600);
+}
+
+function autosize(el) { el.style.height = 'auto'; if (el.scrollHeight) el.style.height = Math.max(el.scrollHeight, 72) + 'px'; }
+function autosizeAll() { if (view.querySelectorAll) view.querySelectorAll('textarea').forEach(autosize); }
 
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -1190,6 +1280,7 @@ view.addEventListener('click', e => {
 
 view.addEventListener('input', e => {
   const t = e.target, ds = t.dataset;
+  if (t.tagName === 'TEXTAREA') autosize(t);
   if (ds.r) { setReview(ds.r, t.value); return; }
   if (ds.g) {
     db.settings.goals = db.settings.goals || {};
@@ -1200,6 +1291,15 @@ view.addEventListener('input', e => {
   if (ds.s) { db.settings[ds.s] = t.value; touchOther(); save(db); return; }
   if (ds.e) { setEat(ds.e, 'text', t.value); return; }
   if (!ds.f || (t.closest && t.closest('.row'))) return;
+  if (ds.f === 'weight') {
+    const raw = t.value.trim();
+    const hint = $('#wHint');
+    if (raw === '') { setField('weight', undefined); if (hint) hint.textContent = 'Cleared.'; return; }
+    const w = L.parseWeight(raw);
+    if (w !== undefined) { setField('weight', w); if (hint) hint.textContent = 'Saved as ' + w + ' kg.'; }
+    else if (hint) hint.textContent = /^\d*[.,]?\d*$/.test(raw) && raw.length < 3 ? 'Keep typing.' : 'Enter a weight between 20 and 400 kg.';
+    return;
+  }
   let v = t.value;
   if (t.type === 'number') v = v === '' ? undefined : Number(v);
   setField(ds.f, v);
@@ -1229,6 +1329,7 @@ const menuBtn = $('#menuBtn');
 if (menuBtn) menuBtn.onclick = () => openDrawer();
 if (lockCfg()) lockApp();
 render();
+showSplash();
 handleOAuthReturn().then(() => { if (syncConnected()) doSync(); });
 if (typeof document.addEventListener === 'function') {
   document.addEventListener('visibilitychange', () => {
