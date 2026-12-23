@@ -33,7 +33,7 @@ const saveSync = () => localStorage.setItem(SYNC_KEY, JSON.stringify(sync));
 let syncInfo = { state: 'idle', error: '', info: null }; // idle, syncing, error, needs-passphrase
 let syncing = false, syncAgain = false, syncTimer = null;
 
-const today = () => L.iso(new Date());
+const today = () => L.logicalToday(new Date());
 const cur = () => viewDate || today();
 const shift = L.shift;
 const niceDate = k => new Date(k + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -205,6 +205,29 @@ function tile(domain, tabName, title, icon, d) {
 
 const userName = () => (db.settings.name === undefined ? 'Utkarsh' : String(db.settings.name).trim());
 
+const DOW1 = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+// Last 7 days as dots. Tap one to open that day and fix it.
+function dayStrip(sel) {
+  const days = [...Array(7)].map((_, i) => shift(today(), i - 6));
+  return `<div class="strip" role="group" aria-label="Last 7 days">${days.map(k => {
+    const d = day(k), mk = L.dayMarkers(d, photoIds(k).length), sc = L.habitScore(d);
+    const cls = ['sd', mk.logged ? 'logged' : 'missed', d.rough ? 'rough' : '', sc.done === sc.total ? 'gold' : '', k === sel ? 'sel' : '', k === today() ? 'today' : ''].filter(Boolean).join(' ');
+    const w = new Date(k + 'T12:00:00').getDay();
+    return `<button class="${cls}" data-open="${k}" data-opentab="home" aria-label="${niceDate(k)}${mk.logged ? ', logged' : ', nothing logged'}${d.rough ? ', rough day' : ''}"><small>${DOW1[w]}</small><i></i></button>`;
+  }).join('')}</div>`;
+}
+
+function memoryCard() {
+  const m = L.onThisDay(db.days, today());
+  if (!m) return '';
+  const face = m.mood ? FACES[m.mood - 1] : '';
+  const bits = [m.feelings.length ? m.feelings.join(', ').toLowerCase() : '', m.line, m.win ? 'Win: ' + m.win : ''].filter(Boolean);
+  return `<div class="card memory" data-open="${m.date}" data-opentab="home" role="button" tabindex="0">
+    <h2>On this day, ${m.label}</h2>
+    <div class="memrow"><span class="memface">${face}</span><div><small class="note">${niceDate(m.date)}</small>${bits.length ? '<div>' + bits.map(esc).join(' &middot; ') + '</div>' : ''}</div></div></div>`;
+}
+
 function heroInner(t) {
   const sc = L.habitScore(day(t)), frac = sc.done / sc.total, R = 34, C = 2 * Math.PI * R, isToday = t === today();
   const hr = new Date().getHours();
@@ -241,7 +264,9 @@ function renderHome() {
   const focus = (db.reviews[wk] && db.reviews[wk].focus) || (db.reviews[shift(wk, -7)] && db.reviews[shift(wk, -7)].focus);
   view.innerHTML = `
   ${dayNav(t, 'Today')}
-  <div class="card hero" id="hero">${heroInner(t)}</div>
+  ${dayStrip(t)}
+  <div class="card hero${L.habitScore(d).done === L.habitScore(d).total ? ' gold' : ''}" id="hero">${heroInner(t)}</div>
+  ${isToday ? memoryCard() : ''}
   ${isToday ? syncBanner() : ''}
   ${isToday && why ? `<div class="card focus"><h2>My why</h2><div>${esc(why)}</div></div>` : ''}
   ${isToday && focus ? `<div class="card focus"><h2>This week's focus</h2><div>${esc(focus)}</div></div>` : ''}
@@ -1019,19 +1044,19 @@ function moodMonthCard() {
 
 function renderMotivation() {
   const t = cur(), d = day(t), s = db.settings, g = goals();
-  const deeper = `<label>Energy (1 drained, 5 charged)</label>${scale('energy', d.energy, 5, 1, 'ramp')}
-    ${textField('One win today, however small', 'win', d, 'Finished a practice set')}
+  const deeper = `${textField('One win today, however small', 'win', d, 'Finished a practice set')}
     ${journalCard(d).replace('<div class="card"><h2>Daily journal</h2>', '<div><h3>Journal</h3>')}`;
   view.innerHTML = `
   ${dayNav(t, 'Motivation')}
   <div class="card"><h2>Check in</h2>
     <label>Mood</label>${faces('mood', d.mood)}
+    <label>Energy (1 drained, 5 charged)</label>${scale('energy', d.energy, 5, 1, 'ramp')}
     <label>Feeling (pick up to 3)</label>${feelingChips(d)}
     ${textField('One line about today (optional)', 'line', d, 'What stood out')}
   </div>
   ${roughSwitchCard(d)}
   ${moodMonthCard()}
-  ${fold('Go deeper (energy, win, journal)', deeper, false)}
+  ${fold('Go deeper (win, journal)', deeper, false)}
   ${fold('Proof it is working', proofCard().replace(/^<div class="card"><h2>[^<]*<\/h2>/, '<div>'), false)}
   ${fold('My plan', planCard().replace(/^<div class="card"><h2>My plan<\/h2>/, '<div>'), false)}
   ${reviewCard(today())}
@@ -1248,7 +1273,10 @@ function setReview(field, v) {
 // Keep the progress ring on Home in step with a habit changed in place, without redrawing the screen.
 function updateHero() {
   const el = $('#hero');
-  if (el && tab === 'home') el.innerHTML = heroInner(cur());
+  if (!el || tab !== 'home') return;
+  el.innerHTML = heroInner(cur());
+  const sc = L.habitScore(day(cur()));
+  if (el.classList && el.classList.toggle) el.classList.toggle('gold', sc.done === sc.total);
 }
 
 function bump(btn) {

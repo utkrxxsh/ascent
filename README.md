@@ -8,6 +8,7 @@ Plain HTML, CSS and JavaScript with no build step. It works offline, and entries
 Five tabs. Every tab has day arrows, so you can open and fix any past day.
 
 - **Motivation tab:** a 15 second check-in (mood face, up to 3 feeling chips, one optional line), Rough day mode, and a mood-coloured month grid. Everything else is folded away: Go deeper (energy, win, journal), Proof it is working, My plan (why, if-then plan and hard-day minimum per area), weekly review and goals. The one line and plan text are encrypted when sync encryption is on.
+- **Home extras:** a 7-day strip (tap a day to fix it), an On this day card, and a gold Today card when every habit is done. A day runs until 4 am, so late-night logging lands on the right day.
 - **Weight:** type your weight in kg on the Workout tab (a comma or dot both work). The menu has a line graph with 1M, 3M, 1Y and All ranges, plus latest, change, lowest and highest.
 - **Greeting:** Home says "Good morning, Utkarsh" and a short welcome shows on launch. Change the name in the menu.
 - **Menu (top right):** a side drawer with Weight, Your name, Sync with Dropbox, App lock and Manual backup, kept off the Home screen. The dot on the button is green when synced, amber when sync is off and red when it needs attention.

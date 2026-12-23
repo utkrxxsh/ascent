@@ -329,6 +329,29 @@
     return cur.includes(name) ? cur.filter(x => x !== name) : [...cur, name].slice(-max);
   }
 
+  // The date a log belongs to. Before startHour (default 4 am) it is still the previous day.
+  function logicalToday(now, startHour = 4) {
+    return iso(new Date(now.getTime() - startHour * 3600000));
+  }
+
+  // The same calendar day n months back, clamped to the end of a shorter month.
+  function monthsBack(date, n) {
+    const [y, m, d] = date.split('-').map(Number);
+    const t = new Date(y, m - 1 - n, 1, 12);
+    const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+    t.setDate(Math.min(d, last));
+    return iso(t);
+  }
+
+  // A past day worth showing again: 1 year, 6 months, 3 months or 1 month ago, whichever has a mood, line or win.
+  function onThisDay(days, today) {
+    for (const [n, label] of [[12, 'a year ago'], [6, '6 months ago'], [3, '3 months ago'], [1, 'a month ago']]) {
+      const date = monthsBack(today, n), d = days[date];
+      if (d && (d.mood || d.line || d.win)) return { date, label, mood: d.mood, line: d.line, win: d.win, feelings: feelingsOf(d.feelings) };
+    }
+    return null;
+  }
+
   // Workout types as a list. Older entries stored a single string.
   function workoutTypes(v) {
     if (Array.isArray(v)) return v.filter(x => typeof x === 'string' && x);
@@ -398,6 +421,6 @@
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
     HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,
-    parseWeight, weightSeries, weightStats, movingAverage, proof, workoutTypes, toggleWorkoutType, FEELINGS, feelingsOf, toggleFeeling,
+    parseWeight, weightSeries, weightStats, movingAverage, proof, workoutTypes, toggleWorkoutType, logicalToday, monthsBack, onThisDay, FEELINGS, feelingsOf, toggleFeeling,
   };
 });

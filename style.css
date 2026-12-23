@@ -264,3 +264,19 @@ label.check input{width:20px;height:20px;margin-top:2px;flex:0 0 20px}
 .mc.m3,.sw.m3{background:#6b6f4a;color:#fff;border-color:#6b6f4a}
 .mc.m4,.sw.m4{background:#2f8a79;color:#fff;border-color:#2f8a79}
 .mc.m5,.sw.m5{background:#3fb5a0;color:var(--ink);border-color:#3fb5a0;font-weight:700}
+
+.strip{display:flex;gap:6px;justify-content:space-between;margin:0 0 12px}
+.sd{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:7px 0 8px;border-radius:12px;border:1px solid var(--bd);background:#0e161e;color:var(--mut)}
+.sd small{font-size:11px;font-weight:600}
+.sd i{width:14px;height:14px;border-radius:50%;border:2px dashed #3a4a58;box-sizing:border-box}
+.sd.logged i{background:#2f8a79;border:2px solid #2f8a79}
+.sd.rough i{background:#e0a458;border-color:#e0a458}
+.sd.gold i{background:#f0d27a;border-color:#f0d27a;box-shadow:0 0 8px rgba(240,210,122,.6)}
+.sd.today{border-color:var(--ac)}
+.sd.sel{background:#17323a;color:var(--tx);border-color:var(--ac)}
+.hero.gold{border-color:#c9a44a;background:linear-gradient(135deg,#4a3d17,var(--card2) 75%);box-shadow:0 0 22px rgba(240,210,122,.18)}
+.hero.gold .ring .rf{stroke:#f0d27a}
+.memory{cursor:pointer}
+.memrow{display:flex;gap:12px;align-items:center}
+.memface{font-size:34px;line-height:1}
+@media (prefers-reduced-motion:reduce){.hero.gold{box-shadow:none}}

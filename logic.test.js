@@ -318,3 +318,17 @@ test('feelings keep at most three and ignore unknown names', () => {
   const f = L.describeDomain({ mood: 4, feelings: ['Calm', 'Proud'], line: 'good run' }, 'mood');
   assert.ok(f.includes('Feeling: calm, proud') && f.includes('Note: good run'));
 });
+
+test('logical day, months back and on this day', () => {
+  assert.strictEqual(L.logicalToday(new Date(2026, 11, 24, 2, 30)), '2026-12-23');
+  assert.strictEqual(L.logicalToday(new Date(2026, 11, 24, 4, 0)), '2026-12-24');
+  assert.strictEqual(L.monthsBack('2026-03-31', 1), '2026-02-28');
+  assert.strictEqual(L.monthsBack('2026-01-15', 12), '2025-01-15');
+  assert.strictEqual(L.monthsBack('2026-01-15', 3), '2025-10-15');
+  const days = { '2025-12-23': { mood: 4, line: 'good run' }, '2026-06-23': { mood: 2 }, '2026-09-23': {} };
+  const m = L.onThisDay(days, '2026-12-23');
+  assert.strictEqual(m.date, '2025-12-23');
+  assert.strictEqual(m.label, 'a year ago');
+  assert.strictEqual(L.onThisDay({ '2026-09-23': { mood: 3 } }, '2026-12-23').label, '3 months ago');
+  assert.strictEqual(L.onThisDay({}, '2026-12-23'), null);
+});
