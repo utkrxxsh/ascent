@@ -998,20 +998,43 @@ function proofCard() {
     ${p.wins.length ? `<h3>Recent wins</h3>${p.wins.map(w => `<p class="qa"><small>${niceDate(w.date)}</small><br>${esc(w.text)}</p>`).join('')}` : ''}</div>`;
 }
 
+function feelingChips(d) {
+  const sel = L.feelingsOf(d.feelings);
+  return `<div class="row wrap" data-f="feelings" data-multi="1">${L.FEELINGS.map(x =>
+    `<button data-v="${x}" aria-pressed="${sel.includes(x)}" class="${sel.includes(x) ? 'sel' : ''}">${x}</button>`).join('')}</div>`;
+}
+
+function moodMonthCard() {
+  const now = new Date(today() + 'T12:00:00'), y = now.getFullYear(), m = now.getMonth();
+  const title = now.toLocaleDateString(undefined, { month: 'long' });
+  const cells = L.monthGrid(y, m).flat().map(({ date, inMonth }) => {
+    if (!inMonth) return '<span class="mc out"></span>';
+    const v = day(date).mood, future = date > today();
+    return `<button class="mc${v ? ' m' + v : ''}${future ? ' future' : ''}${date === today() ? ' today' : ''}" data-open="${date}" data-opentab="motivation" ${future ? 'disabled' : ''} aria-label="${niceDate(date)}${v ? ', mood ' + v + ' of 5' : ', no mood'}">${Number(date.slice(8))}</button>`;
+  }).join('');
+  return `<div class="card"><h2>${title} in moods</h2>
+    <div class="mgrid" role="group" aria-label="Mood by day">${cells}</div>
+    <p class="legend"><span class="sw m1"></span>Low <span class="sw m3"></span>Middle <span class="sw m5"></span>High</p></div>`;
+}
+
 function renderMotivation() {
   const t = cur(), d = day(t), s = db.settings, g = goals();
+  const deeper = `<label>Energy (1 drained, 5 charged)</label>${scale('energy', d.energy, 5, 1, 'ramp')}
+    ${textField('One win today, however small', 'win', d, 'Finished a practice set')}
+    ${journalCard(d).replace('<div class="card"><h2>Daily journal</h2>', '<div><h3>Journal</h3>')}`;
   view.innerHTML = `
   ${dayNav(t, 'Motivation')}
-  ${roughSwitchCard(d)}
   <div class="card"><h2>Check in</h2>
     <label>Mood</label>${faces('mood', d.mood)}
-    <label>Energy (1 drained, 5 charged)</label>${scale('energy', d.energy, 5, 1, 'ramp')}
-    ${textField('One win today, however small', 'win', d, 'Finished a practice set')}
+    <label>Feeling (pick up to 3)</label>${feelingChips(d)}
+    ${textField('One line about today (optional)', 'line', d, 'What stood out')}
   </div>
-  ${proofCard()}
-  ${planCard()}
+  ${roughSwitchCard(d)}
+  ${moodMonthCard()}
+  ${fold('Go deeper (energy, win, journal)', deeper, false)}
+  ${fold('Proof it is working', proofCard().replace(/^<div class="card"><h2>[^<]*<\/h2>/, '<div>'), false)}
+  ${fold('My plan', planCard().replace(/^<div class="card"><h2>My plan<\/h2>/, '<div>'), false)}
   ${reviewCard(today())}
-  ${fold('Daily journal', journalCard(d).replace('<div class="card"><h2>Daily journal</h2>', '<div>').replace(/<\/div>$/, '</div>'), false)}
   <div class="card"><h2>My why, overall</h2>
     <div class="field"><textarea data-s="why" placeholder="Why this matters to me. It shows on the Home tab.">${esc(s.why)}</textarea></div></div>
   ${progressCard(t)}
@@ -1020,10 +1043,8 @@ function renderMotivation() {
     <label>Focus hours (study, projects, prep)</label><input type="number" inputmode="decimal" min="1" data-g="focusHours" value="${g.focusHours}">
     <label>Applications or outreach sent</label><input type="number" inputmode="numeric" min="1" data-g="applications" value="${g.applications}">
     <label>Days with 2 or more meals on plan</label><input type="number" inputmode="numeric" min="1" max="7" data-g="eatingDays" value="${g.eatingDays}">`, false)}
-  ${weekCard('mood', t, [])}
   ${fold('Mood and energy, 28 days', `<canvas id="c" width="640" height="300"></canvas>
-    <p class="note"><span style="color:#3fb5a0">Mood</span> and <span style="color:#e0a458">energy</span></p>`)}
-  ${heatCard('mood')}
+    <p class="note"><span style="color:#3fb5a0">Mood</span> and <span style="color:#e0a458">energy</span></p>`, false)}
   ${recentCard('mood', 'motivation', 'Recent days')}`;
   drawChart();
 }
@@ -1054,7 +1075,7 @@ function drawChart() {
 /* ---------- export and import ---------- */
 function csv() {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', n = v => v ?? '';
-  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,body_weight,meals_on_plan,breakfast,lunch,dinner,snack,career_minutes,topic,problems_solved,applications,interviews,career_step,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
+  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,body_weight,meals_on_plan,breakfast,lunch,dinner,snack,career_minutes,topic,problems_solved,applications,interviews,career_step,feelings,one_line,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
   const slot = (d, k) => q(d.eat && d.eat[k] && d.eat[k].text ? d.eat[k].text + (d.eat[k].ok === false ? ' (off plan)' : '') : '');
   const rows = Object.keys(db.days).sort().map(k => {
     const d = db.days[k];
@@ -1063,7 +1084,7 @@ function csv() {
       d.workout || '', q(L.workoutTypes(d.wtype).join(' | ')), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote), n(d.weight),
       n(d.meals), slot(d, 'breakfast'), slot(d, 'lunch'), slot(d, 'dinner'), slot(d, 'snack'),
       n(d.careerMin), q(d.topic), n(d.problems), n(d.apps), n(d.interviews), q(d.careerStep),
-      q(d.q1), q(d.q2), q(d.q3), q(d.q4), q(d.journal), photoIds(k).length].join(',');
+      q(L.feelingsOf(d.feelings).join(' | ')), q(d.line), q(d.q1), q(d.q2), q(d.q3), q(d.q4), q(d.journal), photoIds(k).length].join(',');
   });
   return [head, ...rows].join('\n');
 }
@@ -1336,8 +1357,10 @@ view.addEventListener('click', e => {
   }
   const mb = e.target.closest('.row[data-multi] button[data-v]');
   if (mb) {
-    const next = L.toggleWorkoutType(day(cur()).wtype, mb.dataset.v);
-    setField('wtype', next.length ? next : undefined);
+    const f = mb.parentElement.dataset.f, cd = day(cur())[f];
+    const next = f === 'feelings' ? L.toggleFeeling(cd, mb.dataset.v) : L.toggleWorkoutType(cd, mb.dataset.v);
+    setField(f, next.length ? next : undefined);
+    if (f === 'feelings') return draw();
     mb.classList.toggle('sel', next.includes(mb.dataset.v));
     mb.setAttribute('aria-pressed', String(next.includes(mb.dataset.v)));
     return;

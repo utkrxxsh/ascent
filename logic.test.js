@@ -309,3 +309,12 @@ test('proof totals, wins and rough days', () => {
   assert.strictEqual(p.mood30, 3);
   assert.strictEqual(L.proof({}, '2026-03-25').daysLogged, 0);
 });
+
+test('feelings keep at most three and ignore unknown names', () => {
+  assert.deepStrictEqual(L.toggleFeeling(undefined, 'Calm'), ['Calm']);
+  assert.deepStrictEqual(L.toggleFeeling(['Calm', 'Proud', 'Tired'], 'Sad'), ['Proud', 'Tired', 'Sad']);
+  assert.deepStrictEqual(L.toggleFeeling(['Calm', 'Proud'], 'Calm'), ['Proud']);
+  assert.deepStrictEqual(L.feelingsOf(['Calm', 'Nope']), ['Calm']);
+  const f = L.describeDomain({ mood: 4, feelings: ['Calm', 'Proud'], line: 'good run' }, 'mood');
+  assert.ok(f.includes('Feeling: calm, proud') && f.includes('Note: good run'));
+});

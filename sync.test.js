@@ -221,3 +221,14 @@ test('without encryption the file is plain, and turning encryption on rewrites i
   await S.runSync({ dropbox: d.dropbox, local: data, encryption: e, io: d.io });
   assert.ok(!text(server.files.get('/data.json')).includes('plain words'));
 });
+
+test('one line and plan text are encrypted and restored', async () => {
+  const { key } = await S.newEncryption('pass-phrase-1', 1000);
+  const data = { days: { '2026-12-23': { line: 'secret line', mood: 3, feelings: ['Calm'] } },
+    settings: { plan: { workout: { why: 'secret why', iff: 'secret iff', min: 'secret min' } } }, reviews: {}, urges: [], photos: {}, meta: { t: {}, tOther: 0, deleted: [] } };
+  const sealed = await S.encryptData(key, data);
+  assert.ok(S.isEnc(sealed.days['2026-12-23'].line) && S.isEnc(sealed.settings.plan.workout.why) && S.isEnc(sealed.settings.plan.workout.min));
+  assert.deepStrictEqual(sealed.days['2026-12-23'].feelings, ['Calm']);
+  assert.ok(!JSON.stringify(sealed).includes('secret'));
+  assert.deepStrictEqual(await S.decryptData(key, sealed), data);
+});

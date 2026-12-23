@@ -242,6 +242,8 @@
     if (domain === 'mood') {
       if (d.rating) out.push(RATING_NAMES[d.rating]);
       if (d.mood) out.push(`Mood ${d.mood}`);
+      if (feelingsOf(d.feelings).length) out.push(`Feeling: ${feelingsOf(d.feelings).join(', ').toLowerCase()}`);
+      if (d.line) out.push(`Note: ${d.line}`);
       if (d.energy) out.push(`Energy ${d.energy}`);
       if (d.win) out.push(`Win: ${d.win}`);
       if (answered(d)) out.push(`Journal: ${answered(d)} of ${QUESTIONS.length} answered`);
@@ -319,6 +321,14 @@
       ['Days journaled', list.filter(d => answered(d) > 0).length], ['Wins noted', list.filter(d => d.win).length]];
   }
 
+  const FEELINGS = ['Calm', 'Happy', 'Proud', 'Motivated', 'Grateful', 'Tired', 'Anxious', 'Stressed', 'Sad', 'Lonely', 'Angry', 'Numb'];
+  const feelingsOf = v => (Array.isArray(v) ? v.filter(x => FEELINGS.includes(x)) : []);
+  // Adds or removes a feeling, keeping at most `max` (the oldest pick drops first).
+  function toggleFeeling(v, name, max = 3) {
+    const cur = feelingsOf(v);
+    return cur.includes(name) ? cur.filter(x => x !== name) : [...cur, name].slice(-max);
+  }
+
   // Workout types as a list. Older entries stored a single string.
   function workoutTypes(v) {
     if (Array.isArray(v)) return v.filter(x => typeof x === 'string' && x);
@@ -388,6 +398,6 @@
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
     HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,
-    parseWeight, weightSeries, weightStats, movingAverage, proof, workoutTypes, toggleWorkoutType,
+    parseWeight, weightSeries, weightStats, movingAverage, proof, workoutTypes, toggleWorkoutType, FEELINGS, feelingsOf, toggleFeeling,
   };
 });

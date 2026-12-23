@@ -31,7 +31,7 @@
   }
 
   /* ---------- encryption of the sensitive text ---------- */
-  const DAY_FIELDS = ['q1', 'q2', 'q3', 'q4', 'journal', 'win'];
+  const DAY_FIELDS = ['q1', 'q2', 'q3', 'q4', 'journal', 'win', 'line'];
   const REVIEW_FIELDS = ['well', 'slipped', 'focus'];
   const isEnc = v => typeof v === 'string' && v.startsWith('enc1:');
 
@@ -65,13 +65,19 @@
     try { return (await decryptText(key, info.check)) === 'ascent-ok' ? key : null; } catch { return null; }
   }
 
-  // Applies fn to every sensitive string: journal answers, the win, the why, review text and old pause notes.
+  // Applies fn to every sensitive string: journal answers, the win, the one line, the why, the plan text, review text and old pause notes.
   async function mapSensitive(data, fn) {
     const out = JSON.parse(JSON.stringify(data));
     for (const d of Object.values(out.days || {})) {
       for (const f of DAY_FIELDS) if (typeof d[f] === 'string' && d[f]) d[f] = await fn(d[f]);
     }
     if (out.settings && typeof out.settings.why === 'string' && out.settings.why) out.settings.why = await fn(out.settings.why);
+    const plan = out.settings && out.settings.plan;
+    if (plan && typeof plan === 'object') {
+      for (const area of Object.values(plan)) {
+        for (const f of ['why', 'iff', 'min']) if (area && typeof area[f] === 'string' && area[f]) area[f] = await fn(area[f]);
+      }
+    }
     for (const r of Object.values(out.reviews || {})) {
       for (const f of REVIEW_FIELDS) if (typeof r[f] === 'string' && r[f]) r[f] = await fn(r[f]);
     }
