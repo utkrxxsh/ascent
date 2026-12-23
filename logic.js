@@ -330,6 +330,22 @@
     return cur.includes(name) ? cur.filter(x => x !== name) : [...cur, name];
   }
 
+  // Totals and trends that show the effort is adding up.
+  function proof(days, today) {
+    const keys = Object.keys(days).filter(k => k <= today && Object.keys(days[k]).length).sort();
+    const sum = f => keys.reduce((a, k) => a + (Number(days[k][f]) || 0), 0);
+    const avgMood = (from, to) => avg(keys.filter(k => k >= from && k <= to).map(k => days[k].mood).filter(Boolean));
+    return {
+      daysLogged: keys.length, since: keys[0] || null,
+      workouts: keys.filter(k => days[k].workout === 'done').length,
+      focusHours: Math.round(sum('careerMin') / 6) / 10,
+      goodDays: keys.filter(k => days[k].rating === 'good').length,
+      roughDaysDone: keys.filter(k => days[k].rough && (days[k].workout === 'done' || (Number(days[k].careerMin) || 0) > 0 || days[k].meals >= 1)).length,
+      wins: keys.filter(k => days[k].win).slice(-5).reverse().map(k => ({ date: k, text: days[k].win })),
+      mood30: avgMood(shift(today, -29), today), moodPrev30: avgMood(shift(today, -59), shift(today, -30)),
+    };
+  }
+
   // Weight in kg from what the user typed. Accepts a comma or a dot. Returns undefined when not usable.
   function parseWeight(text) {
     const n = Number(String(text == null ? '' : text).trim().replace(',', '.'));
@@ -372,6 +388,6 @@
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
     HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,
-    parseWeight, weightSeries, weightStats, movingAverage, workoutTypes, toggleWorkoutType,
+    parseWeight, weightSeries, weightStats, movingAverage, proof, workoutTypes, toggleWorkoutType,
   };
 });

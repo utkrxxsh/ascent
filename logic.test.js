@@ -292,3 +292,20 @@ test('movingAverage uses a 7 day window', () => {
   const s = [{ date: '2026-01-01', kg: 80 }, { date: '2026-01-03', kg: 78 }, { date: '2026-01-20', kg: 70 }];
   assert.deepStrictEqual(L.movingAverage(s).map(p => p.kg), [80, 79, 70]);
 });
+
+test('proof totals, wins and rough days', () => {
+  const days = {
+    '2026-03-01': { workout: 'done', mood: 2, win: 'first', rating: 'good', careerMin: 60 },
+    '2026-03-20': { rough: true, careerMin: 20, mood: 4, win: 'second' },
+    '2026-03-21': { rough: true },
+    '2026-04-01': {},
+  };
+  const p = L.proof(days, '2026-03-25');
+  assert.strictEqual(p.daysLogged, 3);
+  assert.strictEqual(p.workouts, 1);
+  assert.strictEqual(p.focusHours, 1.3);
+  assert.strictEqual(p.roughDaysDone, 1);
+  assert.deepStrictEqual(p.wins.map(w => w.text), ['second', 'first']);
+  assert.strictEqual(p.mood30, 3);
+  assert.strictEqual(L.proof({}, '2026-03-25').daysLogged, 0);
+});

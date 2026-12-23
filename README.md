@@ -7,6 +7,7 @@ Plain HTML, CSS and JavaScript with no build step. It works offline, and entries
 
 Five tabs. Every tab has day arrows, so you can open and fix any past day.
 
+- **Motivation tab:** Rough day mode (shrinks Home to a minimum for each area), a short check-in, a Proof it is working page (totals, 30 day mood trend, recent wins), My plan (why, if-then plan and hard-day minimum for workout, eating and career), the weekly review, and the journal.
 - **Weight:** type your weight in kg on the Workout tab (a comma or dot both work). The menu has a line graph with 1M, 3M, 1Y and All ranges, plus latest, change, lowest and highest.
 - **Greeting:** Home says "Good morning, Utkarsh" and a short welcome shows on launch. Change the name in the menu.
 - **Menu (top right):** a side drawer with Weight, Your name, Sync with Dropbox, App lock and Manual backup, kept off the Home screen. The dot on the button is green when synced, amber when sync is off and red when it needs attention.

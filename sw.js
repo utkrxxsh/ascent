@@ -1,4 +1,4 @@
-const V = 'ascent-v15', F = ['./', 'index.html', 'style.css', 'logic.js', 'photos.js', 'zip.js', 'sync.js', 'lock.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-512.png', 'logo.svg'];
+const V = 'ascent-v16', F = ['./', 'index.html', 'style.css', 'logic.js', 'photos.js', 'zip.js', 'sync.js', 'lock.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-512.png', 'logo.svg'];
 // Cache only real responses. A login redirect from the host must never be stored as the app.
 const good = r => r && r.ok && !r.redirected;
 self.addEventListener('install', e => e.waitUntil(

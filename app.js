@@ -245,6 +245,7 @@ function renderHome() {
   ${isToday ? syncBanner() : ''}
   ${isToday && why ? `<div class="card focus"><h2>My why</h2><div>${esc(why)}</div></div>` : ''}
   ${isToday && focus ? `<div class="card focus"><h2>This week's focus</h2><div>${esc(focus)}</div></div>` : ''}
+  ${isToday && d.rough ? minimumCard() : ''}
   ${habitsCard(d)}
   <div class="card"><h2>${isToday ? 'How is today' : 'How was the day'}</h2>${ratingRow(d)}</div>
   <div class="tiles">
@@ -958,26 +959,67 @@ function journalCard(d) {
     ${d.journal ? `<details class="q"><summary><b>Earlier note</b></summary><textarea id="oldj" data-f="journal">${esc(d.journal)}</textarea></details>` : ''}</div>`;
 }
 
+const AREAS = [['workout', '\u{1F3CB}\uFE0F', 'Workout', 'A 10 minute walk'], ['eating', '\u{1F957}', 'Eating', 'One meal on plan'], ['career', '\u{1F4BC}', 'Career', '20 minutes of focus, or one small step']];
+const planOf = k => ((db.settings.plan || {})[k]) || {};
+
+function roughSwitchCard(d) {
+  return `<div class="card rough${d.rough ? ' on' : ''}"><h2>Rough day mode</h2>
+    ${switchRow('\u{1F327}\uFE0F', 'Today is a hard one', 'rough', d, 'Shrinks today to the minimum. Doing the minimum still counts.')}</div>`;
+}
+
+function minimumCard() {
+  return `<div class="card rough on"><h2>Just the minimum today</h2>
+    <p class="note">A hard day is not a failed day. Do these, then stop and rest.</p>
+    ${AREAS.map(([k, ico, name, def]) => `<div class="minrow"><span>${ico}</span><div><b>${name}</b><div>${esc(planOf(k).min || def)}</div></div></div>`).join('')}
+    <button class="btn alt" data-go="motivation">Open motivation</button></div>`;
+}
+
+function planCard() {
+  return `<div class="card"><h2>My plan</h2>
+    <p class="note">Written once, read on the days you need it. The minimum is what counts on a hard day. The if-then plan decides ahead what you will do when something gets in the way.</p>
+    ${AREAS.map(([k, ico, name, def]) => `<details class="q"${planOf(k).why || planOf(k).iff || planOf(k).min ? '' : ' open'}><summary><b>${ico} ${name}</b>
+        <small>${esc((planOf(k).why || 'Not written yet').slice(0, 56))}</small></summary>
+      <label>Why this matters to me</label><div class="field"><textarea data-p="${k}.why" placeholder="The real reason, in your words">${esc(planOf(k).why)}</textarea></div>
+      <label>If this gets in the way, then I will</label><div class="field"><textarea data-p="${k}.iff" placeholder="If I am tired after work, then I will do 10 minutes before dinner">${esc(planOf(k).iff)}</textarea></div>
+      <label>My minimum on a hard day</label><div class="field"><input type="text" data-p="${k}.min" value="${esc(planOf(k).min)}" placeholder="${esc(def)}"></div></details>`).join('')}</div>`;
+}
+
+function proofCard() {
+  const p = L.proof(db.days, today());
+  if (!p.daysLogged) return `<div class="card"><h2>Proof it is working</h2><p class="note">Your totals and wins collect here as you log days.</p></div>`;
+  const trend = p.mood30 !== null && p.moodPrev30 !== null
+    ? `<p class="note">Average mood, last 30 days: <b>${one(p.mood30)}</b> (the 30 before: ${one(p.moodPrev30)}).</p>` : '';
+  const stat = (v, l) => `<div><b>${v}</b><small>${l}</small></div>`;
+  return `<div class="card"><h2>Proof it is working</h2>
+    <p class="note">Since ${niceDate(p.since)}. Look at this on the days it feels like nothing is changing.</p>
+    <div class="wstats">${stat(p.daysLogged, 'Days logged')}${stat(p.workouts, 'Workouts')}${stat(p.focusHours, 'Focus hours')}${stat(p.goodDays, 'Good days')}</div>
+    ${p.roughDaysDone ? `<p class="note">${p.roughDaysDone} hard day${p.roughDaysDone === 1 ? '' : 's'} where you still did something.</p>` : ''}
+    ${trend}
+    ${p.wins.length ? `<h3>Recent wins</h3>${p.wins.map(w => `<p class="qa"><small>${niceDate(w.date)}</small><br>${esc(w.text)}</p>`).join('')}` : ''}</div>`;
+}
+
 function renderMotivation() {
   const t = cur(), d = day(t), s = db.settings, g = goals();
   view.innerHTML = `
   ${dayNav(t, 'Motivation')}
-  <div class="card"><h2>How I am</h2>
-    ${ratingRow(d)}
+  ${roughSwitchCard(d)}
+  <div class="card"><h2>Check in</h2>
     <label>Mood</label>${faces('mood', d.mood)}
     <label>Energy (1 drained, 5 charged)</label>${scale('energy', d.energy, 5, 1, 'ramp')}
     ${textField('One win today, however small', 'win', d, 'Finished a practice set')}
   </div>
-  ${journalCard(d)}
-  <div class="card"><h2>My why</h2>
-    <textarea data-s="why" placeholder="Why this matters to me. It shows on the Home tab.">${esc(s.why)}</textarea></div>
+  ${proofCard()}
+  ${planCard()}
+  ${reviewCard(today())}
+  ${fold('Daily journal', journalCard(d).replace('<div class="card"><h2>Daily journal</h2>', '<div>').replace(/<\/div>$/, '</div>'), false)}
+  <div class="card"><h2>My why, overall</h2>
+    <div class="field"><textarea data-s="why" placeholder="Why this matters to me. It shows on the Home tab.">${esc(s.why)}</textarea></div></div>
   ${progressCard(t)}
   ${fold('My goals each week', `
     <label>Workouts done</label><input type="number" inputmode="numeric" min="1" data-g="workouts" value="${g.workouts}">
     <label>Focus hours (study, projects, prep)</label><input type="number" inputmode="decimal" min="1" data-g="focusHours" value="${g.focusHours}">
     <label>Applications or outreach sent</label><input type="number" inputmode="numeric" min="1" data-g="applications" value="${g.applications}">
     <label>Days with 2 or more meals on plan</label><input type="number" inputmode="numeric" min="1" max="7" data-g="eatingDays" value="${g.eatingDays}">`, false)}
-  ${reviewCard(today())}
   ${weekCard('mood', t, [])}
   ${fold('Mood and energy, 28 days', `<canvas id="c" width="640" height="300"></canvas>
     <p class="note"><span style="color:#3fb5a0">Mood</span> and <span style="color:#e0a458">energy</span></p>`)}
@@ -1211,6 +1253,7 @@ function flip(sw) {
   setField(f, on ? true : undefined);
   sw.classList.toggle('on', on);
   sw.setAttribute('aria-checked', String(on));
+  if (f === 'rough') return draw();
   updateHero();
 }
 
@@ -1322,6 +1365,12 @@ view.addEventListener('input', e => {
     db.settings.goals[ds.g] = t.value === '' ? undefined : Number(t.value);
     touchOther();
     save(db); return;
+  }
+  if (ds.p) {
+    const [area, key] = ds.p.split('.');
+    db.settings.plan = db.settings.plan || {};
+    db.settings.plan[area] = Object.assign({}, db.settings.plan[area], { [key]: t.value });
+    touchOther(); save(db); return;
   }
   if (ds.s) { db.settings[ds.s] = t.value; touchOther(); save(db); return; }
   if (ds.e) { setEat(ds.e, 'text', t.value); return; }

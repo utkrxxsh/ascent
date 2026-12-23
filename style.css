@@ -247,3 +247,9 @@ label.check input{width:20px;height:20px;margin-top:2px;flex:0 0 20px}
 .dhead{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px}
 .dhead h2{margin:0;font-size:16px;text-transform:none;letter-spacing:0;color:var(--tx)}
 .dhead .chip{flex:0 0 44px;font-size:24px;padding:4px 0;line-height:1}
+
+.rough{border-color:#3a4a58}
+.rough.on{border-color:var(--ac2);background:linear-gradient(#1c2630,#17222e)}
+.minrow{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--bd)}
+.minrow:first-of-type{border-top:0}
+.minrow>span{font-size:22px}
