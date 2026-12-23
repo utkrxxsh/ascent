@@ -42,12 +42,27 @@ def main(path):
             out.append(num(r.get(field)) if r else None)
         return out
 
+    def blank_miss(vals):
+        # A blank means "did not do it" once the habit has been used for the first time.
+        first = next((i for i, v in enumerate(vals) if v is not None), None)
+        return [0.0 if (v is None and first is not None and i > first) else v for i, v in enumerate(vals)]
+
+    def yes_no(field):
+        return [{"yes": 1.0, "no": 0.0}.get((rows[d].get(field) or "").strip()) for d in days]
+
     workout = [1.0 if rows[d]["workout"] in ("done",) else (0.0 if rows[d]["workout"] == "skip" else None) for d in days]
     drivers = {
         "workout done": workout,
         "career minutes": series("career_minutes"),
         "meals on plan": series("meals_on_plan"),
         "water": series("water"),
+        "sleep hours": series("sleep_hours"),
+        "morning exercise": blank_miss([1.0 if (rows[d].get("morning_exercise") or "") == "1" else None for d in days]),
+        "reading minutes": blank_miss(series("reading_min")),
+        "meditation minutes": blank_miss(series("meditation_min")),
+        "running km": blank_miss(series("running_km")),
+        "drank alcohol": yes_no("drank"),
+        "smoked": yes_no("smoked"),
         "workout minutes": series("workout_minutes"),
         "workout effort": series("workout_effort"),
         "protein (g)": series("protein"),

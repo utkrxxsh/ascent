@@ -7,6 +7,7 @@ let tab = 'home';
 let viewDate = null; // a day opened from the calendar, a list or the arrows, or null for today
 let historyCount = 30;
 let calMonth = null; // { y, m } being shown on the calendar, or null for this month
+let matrixWeeks = 4;
 let photoUrls = [];
 
 const load = () => {
@@ -25,28 +26,51 @@ const photoIds = k => db.photos[k] || [];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const one = x => (x === null ? 'n/a' : x.toFixed(1));
 const dayLabel = k => (k === today() ? 'Today' : k === shift(today(), -1) ? 'Yesterday' : niceDate(k));
-const STRING_FIELDS = new Set(['workout', 'wtype', 'rating']);
+const STRING_FIELDS = new Set(['workout', 'wtype', 'rating', 'smoked', 'drank']);
+const REDRAW_FIELDS = new Set(['meals', 'rating', 'smoked', 'drank']);
+const FACES = ['\u{1F61E}', '\u{1F641}', '\u{1F610}', '\u{1F642}', '\u{1F604}'];
 const download = (name, text, type) => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name; a.click();
 };
 
-/* ---------- small form pieces ---------- */
-function scale(name, val, max = 5, min = 1) {
-  let h = `<div class="row" data-f="${name}">`;
+/* ---------- controls ---------- */
+function scale(name, val, max = 5, min = 1, extra = '') {
+  let h = `<div class="row ${extra}" data-f="${name}">`;
   for (let i = min; i <= max; i++) h += `<button data-v="${i}" class="${val === i ? 'sel' : ''}">${i}</button>`;
   return h + '</div>';
 }
-function choice(name, val, opts, wrap = true) {
-  return `<div class="row${wrap ? ' wrap' : ''}" data-f="${name}">` +
+function choice(name, val, opts, wrap = true, extra = '') {
+  return `<div class="row${wrap ? ' wrap' : ''} ${extra}" data-f="${name}">` +
     opts.map(([v, t]) => `<button data-v="${v}" class="${val === v ? 'sel' : ''}">${t}</button>`).join('') + '</div>';
 }
-const numField = (label, f, d, mode = 'numeric') =>
-  `<label>${label}</label><input type="number" inputmode="${mode}" step="any" min="0" data-f="${f}" value="${d[f] ?? ''}">`;
+const faces = (name, val) => `<div class="row faces" data-f="${name}">${FACES.map((f, i) =>
+  `<button data-v="${i + 1}" class="${val === i + 1 ? 'sel' : ''}" aria-label="${name} ${i + 1} of 5">${f}</button>`).join('')}</div>`;
 const textField = (label, f, d, ph = '') =>
   `<label>${label}</label><input type="text" data-f="${f}" value="${esc(d[f])}" placeholder="${esc(ph)}">`;
-const ratingRow = d => `<label>Overall, the day was</label>${choice('rating', d.rating, [['good', 'Good'], ['ok', 'Okay'], ['bad', 'Hard']], false)}`;
+const ratingRow = d => choice('rating', d.rating, [['good', '\u{1F60A} Good'], ['ok', '\u{1F610} Okay'], ['bad', '\u{1F623} Hard']], false, 'rating');
+
+const stepText = (v, unit) => (v > 0 ? `${v}${unit ? ' ' + unit : ''}` : '\u2013');
+function stepper(f, d, { step = 1, unit = '', start, max, label = '' } = {}) {
+  const v = Number(d[f]) || 0;
+  return `<div class="stepper" data-unit="${unit}" data-start="${start ?? step}" ${max ? `data-max="${max}"` : ''}>
+    <button class="stp" data-step="${f}" data-delta="${-step}" aria-label="Less ${esc(label)}">&minus;</button>
+    <span class="val" aria-live="polite">${stepText(v, unit)}</span>
+    <button class="stp" data-step="${f}" data-delta="${step}" aria-label="More ${esc(label)}">+</button></div>`;
+}
+const hrow = (icon, label, control, sub = '') => `<div class="hrow"><span class="hico">${icon}</span>
+  <div class="hlab"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</div>${control}</div>`;
+const stepRow = (icon, label, f, d, opts = {}, sub = '') => hrow(icon, label, stepper(f, d, Object.assign({ label }, opts)), sub);
+const switchRow = (icon, label, f, d, sub = '') => hrow(icon, label,
+  `<button class="switch${d[f] ? ' on' : ''}" role="switch" aria-checked="${!!d[f]}" aria-label="${esc(label)}" data-toggle="${f}"><i></i></button>`, sub);
+
+function viceRow(icon, label, f, countField, countLabel, d) {
+  return `<div class="vice">${hrow(icon, label, choice(f, d[f], [['no', 'No'], ['yes', 'Yes']], false, 'vicerow'))}
+    ${d[f] === 'yes' ? hrow('', countLabel, stepper(countField, d, { step: 1, label: countLabel })) : ''}</div>`;
+}
+
+const fold = (title, body, open = true) => `<details class="card fold"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
 
 /* ---------- goals and progress ---------- */
 const goals = () => L.normalizeGoals(db.settings.goals);
@@ -62,10 +86,10 @@ function progressCard(t) {
     <p class="note">Set the targets on the Motivation tab. Progress counts days up to ${t === today() ? 'today' : 'that day'}.</p></div>`;
 }
 
-function weekCard(domain, t, goalKeys) {
+function weekCard(domain, t, goalKeys, title = 'This week') {
   const facts = L.weekFacts(db.days, L.mondayOf(t), t, domain);
   const prog = weekProgress(t).filter(r => goalKeys.includes(r.key));
-  return `<div class="card"><h2>This week</h2>
+  return `<div class="card"><h2>${title}</h2>
     ${facts.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('')}
     ${prog.map(barRow).join('')}</div>`;
 }
@@ -79,11 +103,22 @@ const streakCard = (name, ok) => `<div class="card"><h2>Streak</h2>${streakRow(n
 
 function heatCard(track) {
   const cells = L.heatmap(db.days, today(), track, 12);
-  return `<div class="card"><h2>Last 12 weeks</h2>
-    <div class="heat" role="img" aria-label="Daily ${track} activity for the last 12 weeks">
+  return fold('Last 12 weeks', `<div class="heat" role="img" aria-label="Daily ${track} activity for the last 12 weeks">
       ${cells.map(c => `<i class="${c.future ? 'f' : c.level === null ? 'n' : 'l' + c.level}" title="${c.date}"></i>`).join('')}
     </div>
-    <p class="note">Each column is a week, Monday at the top. Darker means more. Grey means nothing logged.</p></div>`;
+    <p class="note">Each column is a week, Monday at the top. Darker means more. Grey means nothing logged.</p>`);
+}
+
+/* ---------- habit heatmap across all aspects ---------- */
+function matrixCard() {
+  const count = matrixWeeks * 7, rows = L.habitMatrix(db.days, today(), count);
+  return fold('Habit heatmap', `
+    <div class="chips">${[2, 4, 8, 12].map(w => `<button class="chip${w === matrixWeeks ? ' on' : ''}" data-weeks="${w}">${w} weeks</button>`).join('')}</div>
+    ${rows.map(r => `<div class="mxrow">
+      <div class="mxlab"><span>${r.icon} ${r.label}</span><small>${r.rate === null ? 'no data yet' : Math.round(r.rate * 100) + '% of days'} &middot; streak ${r.streak}</small></div>
+      <div class="mxstrip" style="--cols:${count}" role="img" aria-label="${r.label}, last ${matrixWeeks} weeks">${r.cells.map(c => `<i class="${c.level === null ? 'n' : 'l' + c.level}" title="${c.date}"></i>`).join('')}</div></div>`).join('')}
+    <div class="mxaxis"><span>${shift(today(), -(count - 1))}</span><span>today</span></div>
+    <p class="note">Darker is better. Grey means nothing recorded. Smoke-free and alcohol-free are dark on days you answered No.</p>`);
 }
 
 /* ---------- day navigation and lists ---------- */
@@ -103,7 +138,7 @@ function recentList(domain, openTab, n = 10) {
     <div class="hhead"><b>${dayLabel(k)}</b><span class="note">${k}</span></div>
     <div>${L.describeDomain(db.days[k], domain).map(esc).join(' &middot; ')}</div></article>`).join('');
 }
-const recentCard = (domain, openTab, title) => `<div class="card"><h2>${title}</h2>${recentList(domain, openTab)}</div>`;
+const recentCard = (domain, openTab, title) => fold(title, recentList(domain, openTab), false);
 
 /* ---------- calendar ---------- */
 const GLYPH = { done: '&#10003;', rest: '&#9675;', skip: '&#10005;' };
@@ -123,16 +158,16 @@ function calendarCard() {
       <span class="n">${Number(date.slice(8))}</span><span class="g">${mk.workout ? GLYPH[mk.workout] : ''}</span>
       <span class="dots">${mk.journal ? '<b class="dj"></b>' : ''}${mk.photos ? '<b class="dp"></b>' : ''}</span></button>`;
   }).join('');
-  return `<div class="card"><div class="calhead">
+  return fold('Calendar', `<div class="calhead">
       <button class="chip" id="prevMonth" aria-label="Previous month">&lsaquo;</button>
-      <h2>${title}</h2>
+      <h3>${title}</h3>
       <button class="chip" id="nextMonth" aria-label="Next month" ${atNow ? 'disabled' : ''}>&rsaquo;</button></div>
     <div class="cal" role="group" aria-label="${title}">
       ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(n => `<span class="dow">${n}</span>`).join('')}${cells}</div>
     <p class="legend"><span class="sw r-good"></span>Good <span class="sw r-ok"></span>Okay <span class="sw r-bad"></span>Hard
       &nbsp; &#10003; workout &nbsp; &#9675; rest &nbsp; &#10005; skipped</p>
     <p class="legend"><b class="dj"></b>Journal <b class="dp"></b>Photo &nbsp; Dashed border: nothing logged</p>
-    ${atNow ? '' : '<button class="btn alt" id="thisMonth">Back to this month</button>'}</div>`;
+    ${atNow ? '' : '<button class="btn alt" id="thisMonth">Back to this month</button>'}`);
 }
 
 function dayDetailCard(t) {
@@ -146,10 +181,35 @@ function dayDetailCard(t) {
 }
 
 /* ---------- screens ---------- */
-function tile(domain, tabName, title, d) {
+function tile(domain, tabName, title, icon, d) {
   const f = L.describeDomain(d, domain);
   return `<article class="tile${f.length ? '' : ' empty'}" data-go="${tabName}" role="button" tabindex="0">
-    <h3>${title}</h3><div>${f.length ? f.slice(0, 3).map(esc).join('<br>') : '<span class="note">Not logged</span>'}</div></article>`;
+    <h3><span>${icon}</span> ${title}</h3><div>${f.length ? f.slice(0, 3).map(esc).join('<br>') : '<span class="note">Not logged</span>'}</div></article>`;
+}
+
+function heroInner(t) {
+  const sc = L.habitScore(day(t)), frac = sc.done / sc.total, R = 34, C = 2 * Math.PI * R, isToday = t === today();
+  const hr = new Date().getHours();
+  const title = isToday ? (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') : niceDate(t);
+  const line = sc.done === 0 ? 'Tap a habit below to get going.' : sc.done === sc.total ? 'Every habit done. Nice work.'
+    : `${sc.total - sc.done} ${isToday ? 'to go today' : 'not done'}.`;
+  return `<svg class="ring" viewBox="0 0 80 80" role="img" aria-label="${sc.done} of ${sc.total} habits done">
+      <circle class="rb" cx="40" cy="40" r="${R}"/>
+      <circle class="rf" cx="40" cy="40" r="${R}" stroke-dasharray="${(C * frac).toFixed(1)} ${C.toFixed(1)}"/>
+      <text x="40" y="45" text-anchor="middle">${sc.done}/${sc.total}</text></svg>
+    <div class="herotxt"><div class="greet">${title}</div><div class="note">${sc.done} of ${sc.total} habits done. ${line}</div></div>`;
+}
+
+function habitsCard(d) {
+  return `<div class="card"><h2>Daily habits</h2>
+    ${switchRow('\u{1F305}', 'Morning exercise', 'morning', d)}
+    ${stepRow('\u{1F4D6}', 'Reading', 'readMin', d, { step: 10, unit: 'min' })}
+    ${stepRow('\u{1F9D8}', 'Meditation', 'medMin', d, { step: 5, unit: 'min' })}
+    ${stepRow('\u{1F3C3}', 'Running', 'runKm', d, { step: 0.5, unit: 'km' })}
+    ${stepRow('\u{1F634}', 'Sleep last night', 'sleep', d, { step: 0.5, unit: 'h', start: 7, max: 14 })}
+    ${viceRow('\u{1F6AC}', 'Did you smoke?', 'smoked', 'smokeN', 'How many?', d)}
+    ${viceRow('\u{1F37A}', 'Did you drink alcohol?', 'drank', 'drinkN', 'How many drinks?', d)}
+  </div>`;
 }
 
 function renderHome() {
@@ -162,33 +222,34 @@ function renderHome() {
   const focus = (db.reviews[wk] && db.reviews[wk].focus) || (db.reviews[shift(wk, -7)] && db.reviews[shift(wk, -7)].focus);
   view.innerHTML = `
   ${dayNav(t, 'Today')}
+  <div class="card hero" id="hero">${heroInner(t)}</div>
   ${isToday && why ? `<div class="card focus"><h2>My why</h2><div>${esc(why)}</div></div>` : ''}
   ${isToday && focus ? `<div class="card focus"><h2>This week's focus</h2><div>${esc(focus)}</div></div>` : ''}
+  ${habitsCard(d)}
   <div class="card"><h2>${isToday ? 'How is today' : 'How was the day'}</h2>${ratingRow(d)}</div>
   <div class="tiles">
-    ${tile('workout', 'workout', 'Workout', d)}${tile('eating', 'eating', 'Eating', d)}
-    ${tile('career', 'career', 'Career and learning', d)}${tile('mood', 'motivation', 'Motivation', d)}
+    ${tile('workout', 'workout', 'Workout', '\u{1F3CB}\uFE0F', d)}${tile('eating', 'eating', 'Eating', '\u{1F957}', d)}
+    ${tile('career', 'career', 'Career', '\u{1F4BC}', d)}${tile('mood', 'motivation', 'Motivation', '\u2728', d)}
   </div>
   ${dayDetailCard(t)}
+  ${matrixCard()}
   ${calendarCard()}
   ${progressCard(t)}
-  <div class="card"><h2>Days</h2><p class="note">${keys.length ? `${keys.length} day${keys.length === 1 ? '' : 's'} logged since ${keys[0]}. Tap a day to open or fix it.` : 'Nothing logged yet.'}</p>
+  ${fold('Habits this week', weekCard('habits', t, [], '').replace('<h2></h2>', ''), false)}
+  ${fold('Days', `<p class="note">${keys.length ? `${keys.length} day${keys.length === 1 ? '' : 's'} logged since ${keys[0]}. Tap a day to open or fix it.` : 'Nothing logged yet.'}</p>
     ${dates.map(k => {
       const f = L.describeDay(day(k));
       return `<article class="hist${f.length ? '' : ' empty'}" data-open="${k}" data-opentab="home" role="button" tabindex="0">
         <div class="hhead"><b>${dayLabel(k)}</b><span class="note">${k}</span></div>
         ${f.length ? `<div>${f.map(esc).join(' &middot; ')}</div>` : '<div class="note">Nothing logged. Tap to add.</div>'}</article>`;
     }).join('')}
-    ${more ? '<button class="btn alt" id="moreHistory">Show older days</button>' : ''}
-  </div>
-  <div class="card"><h2>Backup</h2>
-    <p class="note">Data lives only on this phone. Export now and then, and before clearing Safari data or changing phones. Photos are exported separately because the file is large.</p>
+    ${more ? '<button class="btn alt" id="moreHistory">Show older days</button>' : ''}`, false)}
+  ${fold('Backup', `<p class="note">Data lives only on this phone. Export now and then, and before clearing Safari data or changing phones. Photos are exported separately because the file is large.</p>
     <button class="btn" id="exp">Export backup</button>
     <button class="btn alt" id="expPhotos">Export photos</button>
     <button class="btn alt" id="csv">Export CSV for insights</button>
     <button class="btn alt" id="imp">Import a backup or photos file</button>
-    <input type="file" id="file" accept="application/json" hidden>
-  </div>`;
+    <input type="file" id="file" accept="application/json" hidden>`, false)}`;
   $('#exp').onclick = () => download(`ascent-${today()}.json`, JSON.stringify(db), 'application/json');
   $('#expPhotos').onclick = () => exportPhotos().catch(() => alert('Could not export the photos.'));
   $('#csv').onclick = () => download(`ascent-${today()}.csv`, csv(), 'text/csv');
@@ -207,11 +268,11 @@ function renderWorkout() {
   view.innerHTML = `
   ${dayNav(t, 'Workout')}
   <div class="card"><h2>What I did</h2>
-    ${choice('workout', d.workout, [['done', 'Done'], ['rest', 'Planned rest'], ['skip', 'Skipped']])}
+    ${choice('workout', d.workout, [['done', '\u2713 Done'], ['rest', '\u25CB Planned rest'], ['skip', '\u2715 Skipped']], false, 'status')}
     <label>Type</label>
     ${choice('wtype', d.wtype, ['Strength', 'Run', 'Walk', 'Cycle', 'Yoga', 'Sport', 'Other'].map(x => [x, x]))}
-    ${numField('Minutes', 'wMin', d)}
-    <label>Effort (1 easy, 5 all out)</label>${scale('wInt', d.wInt)}
+    ${stepRow('\u23F1\uFE0F', 'Minutes', 'wMin', d, { step: 5, unit: 'min', start: 30 })}
+    <label>Effort (1 easy, 5 all out)</label>${scale('wInt', d.wInt, 5, 1, 'ramp')}
     ${textField('Notes (how it felt)', 'wNote', d, 'Felt strong')}
   </div>
   <div class="card"><h2>Exercises I did</h2>
@@ -230,17 +291,16 @@ function renderWorkout() {
   ${streakCard('Workout (done or planned rest)', x => x.workout === 'done' || x.workout === 'rest')}
   ${heatCard('workout')}
   ${recentCard('workout', 'workout', 'Recent workouts')}
-  <div class="card"><h2>Photo gallery</h2>
-    ${gallery.length ? `<div class="gallery">${gallery.map(([k, id]) => `<figure>${thumb(id, k)}<figcaption>${k}</figcaption></figure>`).join('')}</div>` : '<p class="note">Your photos will collect here.</p>'}</div>`;
+  ${fold('Photo gallery', gallery.length ? `<div class="gallery">${gallery.map(([k, id]) => `<figure>${thumb(id, k)}<figcaption>${k}</figcaption></figure>`).join('')}</div>` : '<p class="note">Your photos will collect here.</p>', false)}`;
   $('#addPhoto').onclick = () => $('#photoInput').click();
   $('#photoInput').onchange = async e => { await addPhotoFiles([...e.target.files]); e.target.value = ''; };
 }
 
 function slotRow(k, name) {
   const s = (day(cur()).eat || {})[k] || {};
-  return `<div class="slot"><label>${name}</label>
-    <input type="text" data-e="${k}" value="${esc(s.text)}" placeholder="What I ate">
-    <div class="row"><button data-eok="${k}" data-ok="yes" class="${s.ok === true ? 'sel' : ''}">On plan</button><button data-eok="${k}" data-ok="no" class="${s.ok === false ? 'sel' : ''}">Off plan</button></div></div>`;
+  return `<div class="slot"><div class="slothead"><b>${name}</b>
+    <div class="row seg"><button data-eok="${k}" data-ok="yes" class="${s.ok === true ? 'sel' : ''}">On plan</button><button data-eok="${k}" data-ok="no" class="${s.ok === false ? 'sel off' : ''}">Off plan</button></div></div>
+    <input type="text" data-e="${k}" value="${esc(s.text)}" placeholder="What I ate" aria-label="${name}: what I ate"></div>`;
 }
 
 function renderEating() {
@@ -253,8 +313,8 @@ function renderEating() {
   </div>
   <div class="card"><h2>Numbers</h2>
     <label>Just count the meals on plan instead</label>${scale('meals', d.meals, 3, 0)}
-    ${numField('Water (glasses)', 'water', d)}
-    ${numField('Protein (grams, optional)', 'protein', d)}
+    ${stepRow('\u{1F4A7}', 'Water (glasses)', 'water', d, { step: 1 })}
+    ${stepRow('\u{1F969}', 'Protein (grams, optional)', 'protein', d, { step: 10, unit: 'g' })}
   </div>
   ${weekCard('eating', t, ['eatingDays'])}
   ${streakCard('Eating 2+ meals on plan', x => (x.meals || 0) >= 2)}
@@ -267,11 +327,11 @@ function renderCareer() {
   view.innerHTML = `
   ${dayNav(t, 'Career and learning')}
   <div class="card"><h2>Today's work</h2>
-    ${numField('Focused minutes (study, projects, prep)', 'careerMin', d)}
+    ${stepRow('\u{1F3AF}', 'Focused minutes (study, projects, prep)', 'careerMin', d, { step: 15, unit: 'min' })}
+    ${stepRow('\u{1F9E9}', 'Practice problems solved', 'problems', d, { step: 1 })}
+    ${stepRow('\u{1F4E8}', 'Applications or outreach sent', 'apps', d, { step: 1 })}
+    ${stepRow('\u{1F3A4}', 'Interviews or calls', 'interviews', d, { step: 1 })}
     ${textField('What I studied or built', 'topic', d, 'Graphs, system design, resume')}
-    ${numField('Practice problems solved', 'problems', d)}
-    ${numField('Applications or outreach sent', 'apps', d)}
-    ${numField('Interviews or calls', 'interviews', d)}
     ${textField('Smallest next step for tomorrow', 'careerStep', d)}
   </div>
   ${weekCard('career', t, ['focusHours', 'applications'])}
@@ -284,12 +344,23 @@ function reviewCard(t) {
   const wk = L.mondayOf(t), rv = db.reviews[wk] || {};
   const w = L.weekSummary(db.days, [], wk, t), p = L.weekSummary(db.days, [], shift(wk, -7), t);
   const moodNote = w.mood !== null && p.mood !== null ? ` (last week ${one(p.mood)})` : '';
-  return `<div class="card"><h2>Weekly review</h2>
+  return fold('Weekly review', `
     <p>${w.logged} day${w.logged === 1 ? '' : 's'} logged this week, ${w.workouts} workout${w.workouts === 1 ? '' : 's'}, ${w.focusMinutes} focus minutes, ${w.applications} application${w.applications === 1 ? '' : 's'}. Mood ${one(w.mood)}${moodNote}.</p>
     <label>What went well</label><textarea data-r="well">${esc(rv.well)}</textarea>
     <label>What slipped</label><textarea data-r="slipped">${esc(rv.slipped)}</textarea>
     <label>One focus for this week</label><input type="text" data-r="focus" value="${esc(rv.focus)}">
-    <p class="note">Saved as you type. The focus shows on the Home tab.</p></div>`;
+    <p class="note">Saved as you type. The focus shows on the Home tab.</p>`, false);
+}
+
+function journalCard(d) {
+  return `<div class="card"><h2>Daily journal</h2>
+    <p class="note">Two to four sentences each. If you notice you are going round in circles about the same thing, skip ahead to Tomorrow.</p>
+    ${L.QUESTIONS.map((q, i) => {
+      const a = (d[q.id] || '').trim();
+      return `<details class="q"${a ? '' : ' open'}><summary><b>${i + 1}. ${q.title}</b>${a ? `<small>${esc(a.slice(0, 48))}${a.length > 48 ? '&hellip;' : ''}</small>` : '<small>Not written yet</small>'}</summary>
+        <label for="${q.id}">${q.text}</label><textarea id="${q.id}" data-f="${q.id}">${esc(d[q.id])}</textarea></details>`;
+    }).join('')}
+    ${d.journal ? `<details class="q"><summary><b>Earlier note</b></summary><textarea id="oldj" data-f="journal">${esc(d.journal)}</textarea></details>` : ''}</div>`;
 }
 
 function renderMotivation() {
@@ -298,29 +369,23 @@ function renderMotivation() {
   ${dayNav(t, 'Motivation')}
   <div class="card"><h2>How I am</h2>
     ${ratingRow(d)}
-    <label>Mood (1 low, 5 good)</label>${scale('mood', d.mood)}
-    <label>Energy</label>${scale('energy', d.energy)}
+    <label>Mood</label>${faces('mood', d.mood)}
+    <label>Energy (1 drained, 5 charged)</label>${scale('energy', d.energy, 5, 1, 'ramp')}
     ${textField('One win today, however small', 'win', d, 'Finished a practice set')}
   </div>
-  <div class="card"><h2>Daily journal</h2>
-    <p class="note">Two to four sentences each. If you notice you are going round in circles about the same thing, skip ahead to Tomorrow.</p>
-    ${L.QUESTIONS.map((q, i) => `<label for="${q.id}"><b>${i + 1}. ${q.title}.</b> ${q.text}</label>
-      <textarea id="${q.id}" data-f="${q.id}">${esc(d[q.id])}</textarea>`).join('')}
-    ${d.journal ? `<label for="oldj">Earlier note</label><textarea id="oldj" data-f="journal">${esc(d.journal)}</textarea>` : ''}
-  </div>
+  ${journalCard(d)}
   <div class="card"><h2>My why</h2>
     <textarea data-s="why" placeholder="Why this matters to me. It shows on the Home tab.">${esc(s.why)}</textarea></div>
   ${progressCard(t)}
-  <div class="card"><h2>My goals each week</h2>
+  ${fold('My goals each week', `
     <label>Workouts done</label><input type="number" inputmode="numeric" min="1" data-g="workouts" value="${g.workouts}">
     <label>Focus hours (study, projects, prep)</label><input type="number" inputmode="decimal" min="1" data-g="focusHours" value="${g.focusHours}">
     <label>Applications or outreach sent</label><input type="number" inputmode="numeric" min="1" data-g="applications" value="${g.applications}">
-    <label>Days with 2 or more meals on plan</label><input type="number" inputmode="numeric" min="1" max="7" data-g="eatingDays" value="${g.eatingDays}">
-  </div>
+    <label>Days with 2 or more meals on plan</label><input type="number" inputmode="numeric" min="1" max="7" data-g="eatingDays" value="${g.eatingDays}">`, false)}
   ${reviewCard(today())}
   ${weekCard('mood', t, [])}
-  <div class="card"><h2>Mood and energy, 28 days</h2><canvas id="c" width="640" height="300"></canvas>
-    <p class="note"><span style="color:#3fb5a0">Mood</span> and <span style="color:#e0a458">energy</span></p></div>
+  ${fold('Mood and energy, 28 days', `<canvas id="c" width="640" height="300"></canvas>
+    <p class="note"><span style="color:#3fb5a0">Mood</span> and <span style="color:#e0a458">energy</span></p>`)}
   ${heatCard('mood')}
   ${recentCard('mood', 'motivation', 'Recent days')}`;
   drawChart();
@@ -352,11 +417,13 @@ function drawChart() {
 /* ---------- export and import ---------- */
 function csv() {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', n = v => v ?? '';
-  const head = 'date,day_rating,mood,energy,win,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,meals_on_plan,breakfast,lunch,dinner,snack,water,protein,career_minutes,topic,problems_solved,applications,interviews,career_step,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
+  const head = 'date,day_rating,mood,energy,win,morning_exercise,reading_min,meditation_min,running_km,sleep_hours,smoked,cigarettes,drank,drinks,workout,workout_type,exercises,workout_minutes,workout_effort,workout_notes,meals_on_plan,breakfast,lunch,dinner,snack,water,protein,career_minutes,topic,problems_solved,applications,interviews,career_step,journal_feeling,journal_good_things,journal_kind_words,journal_tomorrow,earlier_note,photos';
   const slot = (d, k) => q(d.eat && d.eat[k] && d.eat[k].text ? d.eat[k].text + (d.eat[k].ok === false ? ' (off plan)' : '') : '');
   const rows = Object.keys(db.days).sort().map(k => {
     const d = db.days[k];
-    return [k, d.rating || '', n(d.mood), n(d.energy), q(d.win), d.workout || '', q(d.wtype), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote),
+    return [k, d.rating || '', n(d.mood), n(d.energy), q(d.win), d.morning ? 1 : '', n(d.readMin), n(d.medMin), n(d.runKm), n(d.sleep),
+      d.smoked || '', n(d.smokeN), d.drank || '', n(d.drinkN),
+      d.workout || '', q(d.wtype), q((d.exercises || []).join(' | ')), n(d.wMin), n(d.wInt), q(d.wNote),
       n(d.meals), slot(d, 'breakfast'), slot(d, 'lunch'), slot(d, 'dinner'), slot(d, 'snack'), n(d.water), n(d.protein),
       n(d.careerMin), q(d.topic), n(d.problems), n(d.apps), n(d.interviews), q(d.careerStep),
       q(d.q1), q(d.q2), q(d.q3), q(d.q4), q(d.journal), photoIds(k).length].join(',');
@@ -486,6 +553,38 @@ function setReview(field, v) {
   save(db);
 }
 
+// Keep the progress ring on Home in step with a habit changed in place, without redrawing the screen.
+function updateHero() {
+  const el = $('#hero');
+  if (el && tab === 'home') el.innerHTML = heroInner(cur());
+}
+
+function bump(btn) {
+  const f = btn.dataset.step, delta = Number(btn.dataset.delta), box = btn.parentElement;
+  const start = Number(box.dataset.start) || Math.abs(delta);
+  const max = box.dataset.max ? Number(box.dataset.max) : Infinity;
+  const have = Number(day(cur())[f]) || 0;
+  let next = have === 0 && delta > 0 ? start : have + delta;
+  next = Math.round(Math.min(max, Math.max(0, next)) * 10) / 10;
+  setField(f, next > 0 ? next : undefined);
+  const val = box.querySelector('.val');
+  if (val) {
+    val.textContent = stepText(next, box.dataset.unit);
+    val.classList.remove('pop');
+    void val.offsetWidth;
+    val.classList.add('pop');
+  }
+  updateHero();
+}
+
+function flip(sw) {
+  const f = sw.dataset.toggle, on = !day(cur())[f];
+  setField(f, on ? true : undefined);
+  sw.classList.toggle('on', on);
+  sw.setAttribute('aria-checked', String(on));
+  updateHero();
+}
+
 /* ---------- events ---------- */
 const SCREENS = { home: renderHome, workout: renderWorkout, eating: renderEating, career: renderCareer, motivation: renderMotivation };
 function draw() { SCREENS[tab](); hydratePhotos(); }
@@ -526,6 +625,12 @@ view.addEventListener('click', e => {
   if (id === 'nextMonth') return shiftMonth(1);
   if (id === 'thisMonth') { calMonth = null; return draw(); }
   if (id === 'addEx') return addExerciseFromInput();
+  const stp = e.target.closest('[data-step]');
+  if (stp) return bump(stp);
+  const sw = e.target.closest('[data-toggle]');
+  if (sw) return flip(sw);
+  const wk = e.target.closest('[data-weeks]');
+  if (wk) { matrixWeeks = Number(wk.dataset.weeks); return draw(); }
   const addex = e.target.closest('[data-addex]');
   if (addex) return setExercises(L.addExercise(day(cur()).exercises, addex.dataset.addex));
   const rmex = e.target.closest('[data-rmex]');
@@ -550,9 +655,10 @@ view.addEventListener('click', e => {
     if (!STRING_FIELDS.has(f)) v = Number(v);
     const off = day(cur())[f] === v;
     setField(f, off ? undefined : v);
-    if (f === 'meals' || f === 'rating') return draw();
+    if (REDRAW_FIELDS.has(f)) return draw();
     [...row.children].forEach(c => c.classList.remove('sel'));
     if (!off) b.classList.add('sel');
+    updateHero();
   }
 });
 

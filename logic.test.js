@@ -175,6 +175,68 @@ test('dayMarkers', () => {
   assert.strictEqual(L.dayMarkers({ journal: 'old one liner' }, 0).journal, true);
 });
 
+test('sleepLevel favours 7 to 9 hours', () => {
+  assert.strictEqual(L.sleepLevel(undefined), null);
+  assert.strictEqual(L.sleepLevel(0), null);
+  assert.deepStrictEqual([3, 4.5, 5.5, 6.5, 7, 8, 9, 9.5, 11].map(L.sleepLevel), [0, 1, 2, 3, 4, 4, 4, 3, 0]);
+});
+
+test('habit levels', () => {
+  const h = Object.fromEntries(L.HABITS.map(x => [x.id, x]));
+  assert.strictEqual(h.morning.level({ morning: true }), 4);
+  assert.strictEqual(h.morning.level({}), null);
+  assert.deepStrictEqual([5, 15, 30, 90].map(m => h.reading.level({ readMin: m })), [1, 2, 3, 4]);
+  assert.deepStrictEqual([3, 5, 10, 25].map(m => h.meditation.level({ medMin: m })), [1, 2, 3, 4]);
+  assert.deepStrictEqual([1, 2, 4, 8].map(k => h.running.level({ runKm: k })), [1, 2, 3, 4]);
+  assert.strictEqual(h.smoke.level({ smoked: 'no' }), 4);
+  assert.strictEqual(h.smoke.level({ smoked: 'yes' }), 0);
+  assert.strictEqual(h.smoke.level({}), null);
+  assert.strictEqual(h.alcohol.level({ drank: 'yes' }), 0);
+  assert.strictEqual(h.alcohol.ok({ drank: 'no' }), true);
+  assert.strictEqual(h.sleep.ok({ sleep: 6.5 }), false);
+  assert.strictEqual(h.workout.ok({ workout: 'rest' }), true);
+});
+
+test('habitMatrix: blanks are misses only after first use, empty days stay empty', () => {
+  const days = {
+    '2026-12-18': { mood: 3 },
+    '2026-12-20': { readMin: 20 },
+    '2026-12-21': { mood: 3, smoked: 'no' },
+    '2026-12-22': { mood: 4, readMin: 30, smoked: 'yes' },
+  };
+  const m = Object.fromEntries(L.habitMatrix(days, T, 7).map(r => [r.id, r]));
+  const lv = id => m[id].cells.map(c => c.level);
+  // days: 17,18,19,20,21,22,23
+  assert.deepStrictEqual(lv('reading'), [null, null, null, 2, 0, 3, null]);
+  assert.deepStrictEqual(lv('smoke'), [null, null, null, null, 4, 0, null]);
+  assert.strictEqual(m.reading.counted, 3);
+  assert.strictEqual(m.reading.done, 2);
+  assert.strictEqual(Math.round(m.reading.rate * 100), 67);
+  assert.strictEqual(m.smoke.rate, 0.5);
+  assert.strictEqual(L.habitMatrix({}, T, 3)[0].rate, null);
+  assert.strictEqual(m.reading.cells.length, 7);
+  assert.strictEqual(m.reading.cells[6].date, T);
+});
+
+test('habitScore counts done habits', () => {
+  const s = L.habitScore({ morning: true, readMin: 10, sleep: 7.5, smoked: 'no', drank: 'yes', meals: 3, workout: 'done' });
+  assert.strictEqual(s.total, 9);
+  assert.strictEqual(s.done, 6);
+  assert.strictEqual(L.habitScore(undefined).done, 0);
+});
+
+test('habit facts and week facts', () => {
+  const d = { morning: true, readMin: 20, medMin: 10, runKm: 3.5, sleep: 7.5, smoked: 'yes', smokeN: 3, drank: 'no' };
+  assert.deepStrictEqual(L.describeDomain(d, 'habits'),
+    ['Morning exercise', 'Read 20 min', 'Meditated 10 min', 'Ran 3.5 km', 'Slept 7.5 h', 'Smoked (3)', 'No alcohol']);
+  const f = Object.fromEntries(L.weekFacts({ '2026-12-21': d, '2026-12-22': { drank: 'no', smoked: 'no', readMin: 10 } }, '2026-12-21', T, 'habits'));
+  assert.strictEqual(f['Reading minutes'], 30);
+  assert.strictEqual(f['Alcohol-free days'], 2);
+  assert.strictEqual(f['Smoke-free days'], 1);
+  assert.strictEqual(f['Running km'], 3.5);
+  assert.strictEqual(f['Average sleep (h)'], 7.5);
+});
+
 test('normalizeGoals fills defaults and rejects bad values', () => {
   assert.deepStrictEqual(L.normalizeGoals(undefined), L.DEFAULT_GOALS);
   const g = L.normalizeGoals({ workouts: '3', focusHours: 0, applications: -2, eatingDays: 'x' });

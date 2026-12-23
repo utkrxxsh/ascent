@@ -96,7 +96,69 @@
     }));
   }
 
-  const DOMAINS = ['mood', 'workout', 'eating', 'career'];
+  const DOMAINS = ['mood', 'workout', 'eating', 'career', 'habits'];
+
+  // ---- Habits: the aspects shown together on the heatmap.
+  // level(d): 0 to 4 for the day, or null when nothing was recorded for it.
+  // ok(d): did the day count as done. blankIsMiss: an empty entry means "did not do it".
+  const stepLevel = (v, t) => (v >= t[3] ? 4 : v >= t[2] ? 3 : v >= t[1] ? 2 : v >= t[0] ? 1 : 0);
+  function sleepLevel(h) {
+    if (typeof h !== 'number' || !(h > 0)) return null;
+    if (h >= 7 && h <= 9) return 4;
+    if ((h >= 6 && h < 7) || (h > 9 && h <= 10)) return 3;
+    if (h >= 5 && h < 6) return 2;
+    if (h >= 4 && h < 5) return 1;
+    return 0;
+  }
+  const yesNo = (v, good) => (v === good ? 4 : v === 'yes' || v === 'no' ? 0 : null);
+  const HABITS = [
+    { id: 'morning', label: 'Morning exercise', icon: '\u{1F305}', blankIsMiss: true, level: d => (d.morning ? 4 : null), ok: d => !!d.morning },
+    { id: 'reading', label: 'Reading', icon: '\u{1F4D6}', blankIsMiss: true, level: d => (d.readMin > 0 ? stepLevel(d.readMin, [1, 15, 30, 60]) : null), ok: d => d.readMin > 0 },
+    { id: 'workout', label: 'Workout', icon: '\u{1F3CB}\uFE0F', level: d => LEVELS.workout(d), ok: d => d.workout === 'done' || d.workout === 'rest' },
+    { id: 'meditation', label: 'Meditation', icon: '\u{1F9D8}', blankIsMiss: true, level: d => (d.medMin > 0 ? stepLevel(d.medMin, [1, 5, 10, 20]) : null), ok: d => d.medMin > 0 },
+    { id: 'running', label: 'Running', icon: '\u{1F3C3}', blankIsMiss: true, level: d => (d.runKm > 0 ? stepLevel(d.runKm, [0.1, 2, 4, 7]) : null), ok: d => d.runKm > 0 },
+    { id: 'eating', label: 'Healthy eating', icon: '\u{1F957}', level: d => LEVELS.eating(d), ok: d => (d.meals || 0) >= 2 },
+    { id: 'sleep', label: 'Sleep', icon: '\u{1F634}', level: d => sleepLevel(d.sleep), ok: d => d.sleep >= 7 },
+    { id: 'smoke', label: 'Smoke-free', icon: '\u{1F6AD}', level: d => yesNo(d.smoked, 'no'), ok: d => d.smoked === 'no' },
+    { id: 'alcohol', label: 'Alcohol-free', icon: '\u{1F6AB}', level: d => yesNo(d.drank, 'no'), ok: d => d.drank === 'no' },
+  ];
+
+  function habitFirstSeen(h, days) {
+    const k = Object.keys(days).sort().find(x => days[x] && h.level(days[x]) !== null);
+    return k || null;
+  }
+
+  // Level for one habit on one day. Days with no entries stay empty. For habits where a blank means
+  // "did not do it", blanks count as misses once the habit has been used for the first time.
+  function habitLevelOn(h, d, date, first) {
+    if (!d || !Object.keys(d).length) return null;
+    const v = h.level(d);
+    if (v !== null) return v;
+    return h.blankIsMiss && first && date >= first ? 0 : null;
+  }
+
+  // One row per habit, `count` days ending today, with how often it was done and the current streak.
+  function habitMatrix(days, today, count) {
+    return HABITS.map(h => {
+      const first = habitFirstSeen(h, days);
+      let counted = 0, done = 0;
+      const cells = [];
+      for (let i = count - 1; i >= 0; i--) {
+        const date = shift(today, -i), d = days[date];
+        const level = habitLevelOn(h, d, date, first);
+        if (level !== null) { counted++; if (h.ok(d)) done++; }
+        cells.push({ date, level });
+      }
+      return { id: h.id, label: h.label, icon: h.icon, cells, counted, done,
+        rate: counted ? done / counted : null, streak: streakInfo(days, today, d => h.ok(d)).current };
+    });
+  }
+
+  // How many of the day's habits were done.
+  function habitScore(d) {
+    const items = HABITS.map(h => ({ id: h.id, label: h.label, icon: h.icon, done: !!h.ok(d || {}) }));
+    return { done: items.filter(i => i.done).length, total: items.length, items };
+  }
   const SLOTS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snack', 'Snack']];
 
   // Meals on plan, counted from the breakfast, lunch and dinner entries the user marked on plan.
@@ -201,6 +263,16 @@
       });
       if (d.water) out.push(`${d.water} glasses of water`);
       if (d.protein) out.push(`${d.protein} g protein`);
+    } else if (domain === 'habits') {
+      if (d.morning) out.push('Morning exercise');
+      if (d.readMin) out.push(`Read ${d.readMin} min`);
+      if (d.medMin) out.push(`Meditated ${d.medMin} min`);
+      if (d.runKm) out.push(`Ran ${d.runKm} km`);
+      if (d.sleep) out.push(`Slept ${d.sleep} h`);
+      if (d.smoked === 'no') out.push('No smoking');
+      if (d.smoked === 'yes') out.push(d.smokeN ? `Smoked (${d.smokeN})` : 'Smoked');
+      if (d.drank === 'no') out.push('No alcohol');
+      if (d.drank === 'yes') out.push(d.drinkN ? `Drank (${d.drinkN})` : 'Drank');
     } else if (domain === 'career') {
       if (d.careerMin !== undefined) out.push(`${d.careerMin} min focus`);
       if (d.topic) out.push(`Studied: ${d.topic}`);
@@ -234,6 +306,12 @@
       return [['Days with 2+ meals on plan', list.filter(d => (d.meals || 0) >= 2).length], ['Average meals on plan', mean(d => d.meals)],
         ['Average water (glasses)', mean(d => d.water)], ['Average protein (g)', mean(d => d.protein)]];
     }
+    if (domain === 'habits') {
+      return [['Morning exercise days', list.filter(d => d.morning).length], ['Reading minutes', sum(d => d.readMin)],
+        ['Meditation minutes', sum(d => d.medMin)], ['Running km', Math.round(sum(d => d.runKm) * 10) / 10],
+        ['Average sleep (h)', mean(d => d.sleep)], ['Smoke-free days', list.filter(d => d.smoked === 'no').length],
+        ['Alcohol-free days', list.filter(d => d.drank === 'no').length]];
+    }
     if (domain === 'career') {
       return [['Focus minutes', sum(d => d.careerMin)], ['Days studied', list.filter(d => (d.careerMin || 0) > 0).length],
         ['Problems solved', sum(d => d.problems)], ['Applications', sum(d => d.apps)], ['Interviews', sum(d => d.interviews)]];
@@ -253,6 +331,7 @@
   return {
     iso, shift, mondayOf, avg, streakInfo, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS,
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
+    HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,
   };
 });
