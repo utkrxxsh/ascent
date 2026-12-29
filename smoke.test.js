@@ -78,7 +78,7 @@ test('a done habit still counts on a Light day', () => {
 
 test('steps are typed on Home and saved as a number', () => {
   reset();
-  has('data-f="steps"', 'Type your total for the day');
+  has('data-f="steps"', 'class="stepsin"');
   hasNot('from your watch');
   input({ f: 'steps' }, '9,500');
   assert.strictEqual(run('db.days[cur()].steps'), 9500);

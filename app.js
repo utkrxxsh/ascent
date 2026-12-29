@@ -264,7 +264,7 @@ function habitsCard(d) {
     ${stepRow('\u{1F4D6}', 'Reading', 'readMin', d, { step: 10, unit: 'min' })}
     ${stepRow('\u{1F9D8}', 'Meditation', 'medMin', d, { step: 5, unit: 'min' })}
     ${stepRow('\u{1F3C3}', 'Running', 'runKm', d, { step: 0.5, unit: 'km' })}
-    ${hrow('\u{1F45F}', 'Steps', `<input class="stepsin" type="text" inputmode="numeric" autocomplete="off" data-f="steps" value="${esc(d.steps ?? '')}" placeholder="e.g. 9500" aria-label="Steps today">`, 'Type your total for the day')}
+    ${hrow('\u{1F45F}', 'Steps', `<input class="stepsin" type="text" inputmode="numeric" autocomplete="off" data-f="steps" value="${esc(d.steps ?? '')}" placeholder="9500" aria-label="Steps today">`)}
     ${stepRow('\u{1F634}', 'Sleep last night', 'sleep', d, { step: 0.5, unit: 'h', start: 7, max: 14 })}
     ${viceRow('\u{1F6AC}', 'Did you smoke?', 'smoked', 'smokeN', 'How many?', d)}
     ${viceRow('\u{1F37A}', 'Did you drink alcohol?', 'drank', 'drinkN', 'How many drinks?', d)}
