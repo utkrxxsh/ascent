@@ -9,7 +9,7 @@ Five tabs. Every tab has day arrows, so you can open and fix any past day.
 
 - **Motivation tab:** a 15 second check-in (mood face, up to 3 feeling chips, one optional line), Rough day mode, and a mood-coloured month grid. Everything else is folded away: Go deeper (energy, win, journal), Proof it is working, My plan (why, if-then plan and hard-day minimum per area), weekly review and goals. The one line and plan text are encrypted when sync encryption is on.
 - **Home extras:** a 7-day strip (tap a day to fix it), an On this day card, and a gold Today card when every habit is done. A day runs until 4 am, so late-night logging lands on the right day.
-- **Not today:** a switch on Home that marks a day off (sick, travelling, resting). A day off never breaks a streak and never counts as a miss. It shows striped in the strip and the heatmap.
+- **Not today:** two levels on Home. **Light day** skips workouts, morning exercise, running, meditation and reading, but sleep, eating, smoking and drinking still count. **Day off** makes everything neutral, except that a cigarette or drink you log still counts. Neither breaks a streak or counts as a miss for what it covers. Skips made before the two levels existed read as Light days with blank sleep, eating, smoking and drinking left neutral. Skipped days show striped in the 7-day strip and the heatmap.
 - **Weight:** type your weight in kg on the Workout tab (a comma or dot both work). The menu has a line graph with 1M, 3M, 1Y and All ranges, plus latest, change, lowest and highest.
 - **Greeting:** Home says "Good morning, Utkarsh" and a short welcome shows on launch. Change the name in the menu.
 - **Menu (top right):** a side drawer with Weight, Your name, Sync with Dropbox, App lock and Manual backup, kept off the Home screen. The dot on the button is green when synced, amber when sync is off and red when it needs attention.
@@ -68,3 +68,6 @@ A web app on iPhone cannot read Apple Health or talk to a watch over Bluetooth. 
 3. On its next sync Ascent reads the inbox, fills in steps and sleep, then deletes the files.
 
 Rules: steps must be 0 to 200000 and sleep 0 to 24 hours or the value is ignored. Sleep you enter yourself is never replaced. The setup steps are in the app menu under Watch steps and sleep.
+
+
+Run all tests with `node --test logic.test.js zip.test.js sync.test.js lock.test.js smoke.test.js`. `smoke.test.js` renders the real screens against a stubbed browser.

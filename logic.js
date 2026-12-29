@@ -11,14 +11,32 @@
 
   // A day counts when ok(day) is true. A day with no entry is a miss. One miss never breaks a
   // streak; two misses in a row do. Today is not a miss until it has been logged without counting.
-  function streakInfo(days, today, ok) {
+  // Skip modes for a day: 'lite' (effort habits are neutral) or 'hard' (a day off). An old `skip: true`
+  // was a skip taken before the two levels existed, so it reads as a Light day whose blank guardrails stay neutral.
+  const skipMode = d => (!d || !d.skip ? null : d.skip === 'hard' ? 'hard' : 'lite');
+  const skipLegacy = d => !!d && d.skip === true;
+
+  // True when a day's skip makes this habit neutral for that day. A habit that was done always counts.
+  // group 'effort': neutral on both levels. group 'guard': neutral on a Day off (except a logged smoke or drink),
+  // and on a Light day only for old skips whose guardrails were left blank.
+  function neutralFor(h, d) {
+    const mode = skipMode(d);
+    if (!mode || h.ok(d)) return false;
+    if (h.group === 'effort') return true;
+    const logged = h.level(d) !== null;
+    if (mode === 'hard') return h.id === 'smoke' || h.id === 'alcohol' ? !logged : true;
+    return skipLegacy(d) && !logged;
+  }
+
+  // streakInfo takes an optional neutral(d) so each habit can say which skipped days it ignores.
+  function streakInfo(days, today, ok, neutral) {
     const keys = Object.keys(days).sort();
     if (!keys.length) return { current: 0, best: 0 };
     const first = keys[0];
     const isOk = k => !!days[k] && ok(days[k]);
 
     // A day marked "not today" is skipped: it neither adds to the streak nor counts as a miss.
-    const isSkip = k => !!days[k] && days[k].skip === true;
+    const isSkip = k => !!neutral && !!days[k] && neutral(days[k]);
     let current = 0, misses = 0, k = isOk(today) ? today : shift(today, -1);
     while (k >= first) {
       if (isSkip(k)) { k = shift(k, -1); continue; }
@@ -116,15 +134,15 @@
   }
   const yesNo = (v, good) => (v === good ? 4 : v === 'yes' || v === 'no' ? 0 : null);
   const HABITS = [
-    { id: 'morning', label: 'Morning exercise', icon: '\u{1F305}', blankIsMiss: true, level: d => (d.morning ? 4 : null), ok: d => !!d.morning },
-    { id: 'reading', label: 'Reading', icon: '\u{1F4D6}', blankIsMiss: true, level: d => (d.readMin > 0 ? stepLevel(d.readMin, [1, 15, 30, 60]) : null), ok: d => d.readMin > 0 },
-    { id: 'workout', label: 'Workout', icon: '\u{1F3CB}\uFE0F', level: d => LEVELS.workout(d), ok: d => d.workout === 'done' || d.workout === 'rest' },
-    { id: 'meditation', label: 'Meditation', icon: '\u{1F9D8}', blankIsMiss: true, level: d => (d.medMin > 0 ? stepLevel(d.medMin, [1, 5, 10, 20]) : null), ok: d => d.medMin > 0 },
-    { id: 'running', label: 'Running', icon: '\u{1F3C3}', blankIsMiss: true, level: d => (d.runKm > 0 ? stepLevel(d.runKm, [0.1, 2, 4, 7]) : null), ok: d => d.runKm > 0 },
-    { id: 'eating', label: 'Healthy eating', icon: '\u{1F957}', level: d => LEVELS.eating(d), ok: d => (d.meals || 0) >= 2 },
-    { id: 'sleep', label: 'Sleep', icon: '\u{1F634}', level: d => sleepLevel(d.sleep), ok: d => d.sleep >= 7 },
-    { id: 'smoke', label: 'Smoke-free', icon: '\u{1F6AD}', level: d => yesNo(d.smoked, 'no'), ok: d => d.smoked === 'no' },
-    { id: 'alcohol', label: 'Alcohol-free', icon: '\u{1F6AB}', level: d => yesNo(d.drank, 'no'), ok: d => d.drank === 'no' },
+    { id: 'morning', group: 'effort', label: 'Morning exercise', icon: '\u{1F305}', blankIsMiss: true, level: d => (d.morning ? 4 : null), ok: d => !!d.morning },
+    { id: 'reading', group: 'effort', label: 'Reading', icon: '\u{1F4D6}', blankIsMiss: true, level: d => (d.readMin > 0 ? stepLevel(d.readMin, [1, 15, 30, 60]) : null), ok: d => d.readMin > 0 },
+    { id: 'workout', group: 'effort', label: 'Workout', icon: '\u{1F3CB}\uFE0F', level: d => LEVELS.workout(d), ok: d => d.workout === 'done' || d.workout === 'rest' },
+    { id: 'meditation', group: 'effort', label: 'Meditation', icon: '\u{1F9D8}', blankIsMiss: true, level: d => (d.medMin > 0 ? stepLevel(d.medMin, [1, 5, 10, 20]) : null), ok: d => d.medMin > 0 },
+    { id: 'running', group: 'effort', label: 'Running', icon: '\u{1F3C3}', blankIsMiss: true, level: d => (d.runKm > 0 ? stepLevel(d.runKm, [0.1, 2, 4, 7]) : null), ok: d => d.runKm > 0 },
+    { id: 'eating', group: 'guard', label: 'Healthy eating', icon: '\u{1F957}', level: d => LEVELS.eating(d), ok: d => (d.meals || 0) >= 2 },
+    { id: 'sleep', group: 'guard', label: 'Sleep', icon: '\u{1F634}', level: d => sleepLevel(d.sleep), ok: d => d.sleep >= 7 },
+    { id: 'smoke', group: 'guard', label: 'Smoke-free', icon: '\u{1F6AD}', level: d => yesNo(d.smoked, 'no'), ok: d => d.smoked === 'no' },
+    { id: 'alcohol', group: 'guard', label: 'Alcohol-free', icon: '\u{1F6AB}', level: d => yesNo(d.drank, 'no'), ok: d => d.drank === 'no' },
   ];
 
   function habitFirstSeen(h, days) {
@@ -149,19 +167,22 @@
       const cells = [];
       for (let i = count - 1; i >= 0; i--) {
         const date = shift(today, -i), d = days[date];
-        const skip = !!d && d.skip === true;
+        const skip = neutralFor(h, d);
         const level = skip ? null : habitLevelOn(h, d, date, first);
         if (level !== null) { counted++; if (h.ok(d)) done++; }
         cells.push({ date, level, skip });
       }
       return { id: h.id, label: h.label, icon: h.icon, cells, counted, done,
-        rate: counted ? done / counted : null, streak: streakInfo(days, today, d => h.ok(d)).current };
+        rate: counted ? done / counted : null, streak: streakInfo(days, today, d => h.ok(d), d => neutralFor(h, d)).current };
     });
   }
 
   // How many of the day's habits were done.
+  // On a skipped day the habits the skip covers are left out, so the ring only counts what is still expected.
   function habitScore(d) {
-    const items = HABITS.map(h => ({ id: h.id, label: h.label, icon: h.icon, done: !!h.ok(d || {}) }));
+    const mode = skipMode(d);
+    const list = HABITS.filter(h => !mode || (mode === 'lite' && h.group === 'guard' && !(skipLegacy(d) && h.level(d || {}) === null)));
+    const items = list.map(h => ({ id: h.id, label: h.label, icon: h.icon, done: !!h.ok(d || {}) }));
     return { done: items.filter(i => i.done).length, total: items.length, items };
   }
   const SLOTS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snack', 'Snack']];
@@ -245,7 +266,8 @@
     const out = [];
     if (!d) return out;
     if (domain === 'mood') {
-      if (d.skip) out.push('Day off');
+      if (skipMode(d) === 'hard') out.push('Day off');
+      else if (skipMode(d) === 'lite') out.push('Light day');
       if (d.rating) out.push(RATING_NAMES[d.rating]);
       if (d.mood) out.push(`Mood ${d.mood}`);
       if (feelingsOf(d.feelings).length) out.push(`Feeling: ${feelingsOf(d.feelings).join(', ').toLowerCase()}`);
@@ -423,7 +445,7 @@
   }
 
   return {
-    iso, shift, mondayOf, avg, streakInfo, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS,
+    iso, shift, mondayOf, avg, streakInfo, skipMode, skipLegacy, neutralFor, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS,
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
     HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,

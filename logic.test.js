@@ -333,16 +333,66 @@ test('logical day, months back and on this day', () => {
   assert.strictEqual(L.onThisDay({}, '2026-12-23'), null);
 });
 
-test('a skipped day is neutral for streaks and the heatmap', () => {
+const H = id => L.HABITS.find(h => h.id === id);
+const neutralOf = id => d => L.neutralFor(H(id), d);
+
+test('skip modes: Light day covers effort habits, Day off covers blanks, slips and done habits always count', () => {
+  const lite = { skip: 'lite' }, hard = { skip: 'hard' }, old = { skip: true };
+  assert.strictEqual(L.skipMode(old), 'lite');
+  assert.strictEqual(L.skipMode(hard), 'hard');
+  assert.strictEqual(L.skipMode({}), null);
+  // effort habits are neutral on both levels
+  ['workout', 'morning', 'running', 'meditation', 'reading'].forEach(id => {
+    assert.ok(L.neutralFor(H(id), lite), id + ' lite');
+    assert.ok(L.neutralFor(H(id), hard), id + ' hard');
+  });
+  // guardrails are not neutral on a Light day
+  ['eating', 'sleep', 'smoke', 'alcohol'].forEach(id => assert.ok(!L.neutralFor(H(id), lite), id + ' lite stays counted'));
+  // on a Day off blanks are neutral, but a logged cigarette or drink still counts
+  assert.ok(L.neutralFor(H('sleep'), hard) && L.neutralFor(H('eating'), hard));
+  assert.ok(L.neutralFor(H('smoke'), { skip: 'hard' }));
+  assert.ok(!L.neutralFor(H('smoke'), { skip: 'hard', smoked: 'yes' }));
+  assert.ok(!L.neutralFor(H('alcohol'), { skip: 'hard', drank: 'yes' }));
+  // an old skip: blank guardrails stay neutral, logged ones count
+  assert.ok(L.neutralFor(H('sleep'), old) && L.neutralFor(H('smoke'), old));
+  assert.ok(!L.neutralFor(H('smoke'), { skip: true, smoked: 'yes' }));
+  // a habit that was done counts as done, skip or not
+  assert.ok(!L.neutralFor(H('workout'), { skip: 'lite', workout: 'done' }));
+});
+
+test('skipped days do not break streaks, but only for what the skip covers', () => {
   const ok = d => d.workout === 'done';
-  const days = { '2026-03-01': { workout: 'done' }, '2026-03-02': { skip: true }, '2026-03-03': {}, '2026-03-04': { workout: 'done' } };
-  // without the skip, two empty days in a row would break the streak
-  assert.strictEqual(L.streakInfo(days, '2026-03-04', ok).current, 2);
+  const days = { '2026-03-01': { workout: 'done' }, '2026-03-02': { skip: 'lite' }, '2026-03-03': {}, '2026-03-04': { workout: 'done' } };
+  assert.strictEqual(L.streakInfo(days, '2026-03-04', ok, neutralOf('workout')).current, 2);
   const noSkip = Object.assign({}, days, { '2026-03-02': {} });
-  assert.strictEqual(L.streakInfo(noSkip, '2026-03-04', ok).current, 1);
-  assert.strictEqual(L.streakInfo(days, '2026-03-04', ok).best, 2);
-  const row = L.habitMatrix({ '2026-03-01': { workout: 'done' }, '2026-03-02': { skip: true, workout: 'skip' } }, '2026-03-02', 2).find(r => r.id === 'workout');
-  assert.strictEqual(row.counted, 1);
-  assert.deepStrictEqual(row.cells.map(c => c.skip), [false, true]);
-  assert.ok(L.describeDomain({ skip: true }, 'mood').includes('Day off'));
+  assert.strictEqual(L.streakInfo(noSkip, '2026-03-04', ok, neutralOf('workout')).current, 1);
+  // a Light day does not protect sleep: two empty days in a row still break it
+  const sleepOk = d => d.sleep >= 7;
+  const sd = { '2026-03-01': { sleep: 8 }, '2026-03-02': { skip: 'lite' }, '2026-03-03': { skip: 'lite' }, '2026-03-04': { sleep: 8 } };
+  assert.strictEqual(L.streakInfo(sd, '2026-03-04', sleepOk, neutralOf('sleep')).current, 1);
+  // but the same two days as old skips keep it alive
+  const old = { '2026-03-01': { sleep: 8 }, '2026-03-02': { skip: true }, '2026-03-03': { skip: true }, '2026-03-04': { sleep: 8 } };
+  assert.strictEqual(L.streakInfo(old, '2026-03-04', sleepOk, neutralOf('sleep')).current, 2);
+  // a logged drink on a Day off breaks the alcohol streak
+  const drinkOk = d => d.drank === 'no';
+  const dr = { '2026-03-01': { drank: 'no' }, '2026-03-02': { skip: 'hard', drank: 'yes' }, '2026-03-03': { skip: 'hard', drank: 'yes' }, '2026-03-04': { drank: 'no' } };
+  assert.strictEqual(L.streakInfo(dr, '2026-03-04', drinkOk, neutralOf('alcohol')).current, 1);
+});
+
+test('heatmap cells, ring and labels follow the skip mode', () => {
+  const days = { '2026-03-01': { workout: 'done', sleep: 8 }, '2026-03-02': { skip: 'lite', sleep: 5 } };
+  const rows = L.habitMatrix(days, '2026-03-02', 2);
+  const wk = rows.find(r => r.id === 'workout'), sl = rows.find(r => r.id === 'sleep');
+  assert.deepStrictEqual(wk.cells.map(c => c.skip), [false, true]);
+  assert.deepStrictEqual(sl.cells.map(c => c.skip), [false, false]);
+  assert.strictEqual(wk.counted, 1);
+  const lite = L.habitScore({ skip: 'lite', sleep: 8, smoked: 'no' });
+  assert.deepStrictEqual([lite.done, lite.total], [2, 4]);
+  assert.deepStrictEqual([L.habitScore({ skip: 'hard' }).total], [0]);
+  const old = L.habitScore({ skip: true, smoked: 'no' });
+  assert.deepStrictEqual([old.done, old.total], [1, 1]);
+  assert.deepStrictEqual([L.habitScore({}).total], [9]);
+  assert.ok(L.describeDomain({ skip: 'hard' }, 'mood').includes('Day off'));
+  assert.ok(L.describeDomain({ skip: 'lite' }, 'mood').includes('Light day'));
+  assert.ok(L.describeDomain({ skip: true }, 'mood').includes('Light day'));
 });
