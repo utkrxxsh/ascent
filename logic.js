@@ -133,12 +133,22 @@
     return 0;
   }
   const yesNo = (v, good) => (v === good ? 4 : v === 'yes' || v === 'no' ? 0 : null);
+  // Daily steps goal. The app sets it from settings; 8000 when unset or out of range.
+  let stepGoal = 8000;
+  function setStepGoal(v) {
+    const n = Number(String(v == null ? '' : v).replace(/[,\s]/g, ''));
+    stepGoal = Number.isFinite(n) && n >= 1000 && n <= 100000 ? Math.round(n) : 8000;
+    return stepGoal;
+  }
+  const getStepGoal = () => stepGoal;
+  const stepsLevel = s => (s > 0 ? (s >= stepGoal ? 4 : s >= stepGoal * 0.75 ? 3 : s >= stepGoal * 0.5 ? 2 : 1) : null);
   const HABITS = [
     { id: 'morning', group: 'effort', label: 'Morning exercise', icon: '\u{1F305}', blankIsMiss: true, level: d => (d.morning ? 4 : null), ok: d => !!d.morning },
     { id: 'reading', group: 'effort', label: 'Reading', icon: '\u{1F4D6}', blankIsMiss: true, level: d => (d.readMin > 0 ? stepLevel(d.readMin, [1, 15, 30, 60]) : null), ok: d => d.readMin > 0 },
     { id: 'workout', group: 'effort', label: 'Workout', icon: '\u{1F3CB}\uFE0F', level: d => LEVELS.workout(d), ok: d => d.workout === 'done' || d.workout === 'rest' },
     { id: 'meditation', group: 'effort', label: 'Meditation', icon: '\u{1F9D8}', blankIsMiss: true, level: d => (d.medMin > 0 ? stepLevel(d.medMin, [1, 5, 10, 20]) : null), ok: d => d.medMin > 0 },
     { id: 'running', group: 'effort', label: 'Running', icon: '\u{1F3C3}', blankIsMiss: true, level: d => (d.runKm > 0 ? stepLevel(d.runKm, [0.1, 2, 4, 7]) : null), ok: d => d.runKm > 0 },
+    { id: 'steps', group: 'effort', label: 'Steps', icon: '\u{1F45F}', blankIsMiss: true, level: d => stepsLevel(d.steps), ok: d => d.steps >= stepGoal },
     { id: 'eating', group: 'guard', label: 'Healthy eating', icon: '\u{1F957}', level: d => LEVELS.eating(d), ok: d => (d.meals || 0) >= 2 },
     { id: 'sleep', group: 'guard', label: 'Sleep', icon: '\u{1F634}', level: d => sleepLevel(d.sleep), ok: d => d.sleep >= 7 },
     { id: 'smoke', group: 'guard', label: 'Smoke-free', icon: '\u{1F6AD}', level: d => yesNo(d.smoked, 'no'), ok: d => d.smoked === 'no' },
@@ -446,7 +456,7 @@
   }
 
   return {
-    iso, shift, mondayOf, avg, streakInfo, skipMode, skipLegacy, neutralFor, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS,
+    iso, shift, mondayOf, avg, streakInfo, skipMode, skipLegacy, neutralFor, setStepGoal, getStepGoal, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS,
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
     HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,

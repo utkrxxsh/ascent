@@ -221,7 +221,7 @@ test('habitMatrix: blanks are misses only after first use, empty days stay empty
 
 test('habitScore counts done habits', () => {
   const s = L.habitScore({ morning: true, readMin: 10, sleep: 7.5, smoked: 'no', drank: 'yes', meals: 3, workout: 'done' });
-  assert.strictEqual(s.total, 9);
+  assert.strictEqual(s.total, 10);
   assert.strictEqual(s.done, 6);
   assert.strictEqual(L.habitScore(undefined).done, 0);
 });
@@ -391,8 +391,26 @@ test('heatmap cells, ring and labels follow the skip mode', () => {
   assert.deepStrictEqual([L.habitScore({ skip: 'hard' }).total], [0]);
   const old = L.habitScore({ skip: true, smoked: 'no' });
   assert.deepStrictEqual([old.done, old.total], [1, 1]);
-  assert.deepStrictEqual([L.habitScore({}).total], [9]);
+  assert.deepStrictEqual([L.habitScore({}).total], [10]);
   assert.ok(L.describeDomain({ skip: 'hard' }, 'mood').includes('Day off'));
   assert.ok(L.describeDomain({ skip: 'lite' }, 'mood').includes('Light day'));
   assert.ok(L.describeDomain({ skip: true }, 'mood').includes('Light day'));
+});
+
+test('steps habit follows the daily goal', () => {
+  const h = L.HABITS.find(x => x.id === 'steps');
+  assert.strictEqual(h.group, 'effort');
+  assert.strictEqual(L.setStepGoal(undefined), 8000);
+  assert.strictEqual(L.setStepGoal('10,000'), 10000);
+  assert.strictEqual(L.setStepGoal('5'), 8000);
+  assert.strictEqual(L.setStepGoal('abc'), 8000);
+  L.setStepGoal(10000);
+  assert.deepStrictEqual([0, 3000, 5000, 7500, 10000, 15000].map(n => h.level({ steps: n })), [null, 1, 2, 3, 4, 4]);
+  assert.ok(h.ok({ steps: 10000 }) && !h.ok({ steps: 9999 }) && !h.ok({}));
+  // a Light day makes a blank steps day neutral, but 12,000 steps still counts
+  assert.ok(L.neutralFor(h, { skip: 'lite' }) && !L.neutralFor(h, { skip: 'lite', steps: 12000 }));
+  const ok = d => h.ok(d), nl = d => L.neutralFor(h, d);
+  const days = { '2026-03-01': { steps: 11000 }, '2026-03-02': { skip: 'lite' }, '2026-03-03': {}, '2026-03-04': { steps: 12000 } };
+  assert.strictEqual(L.streakInfo(days, '2026-03-04', ok, nl).current, 2);
+  L.setStepGoal(undefined);
 });

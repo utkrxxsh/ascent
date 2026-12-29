@@ -264,7 +264,7 @@ function habitsCard(d) {
     ${stepRow('\u{1F4D6}', 'Reading', 'readMin', d, { step: 10, unit: 'min' })}
     ${stepRow('\u{1F9D8}', 'Meditation', 'medMin', d, { step: 5, unit: 'min' })}
     ${stepRow('\u{1F3C3}', 'Running', 'runKm', d, { step: 0.5, unit: 'km' })}
-    ${hrow('\u{1F45F}', 'Steps', `<input class="stepsin" type="text" inputmode="numeric" autocomplete="off" data-f="steps" value="${esc(d.steps ?? '')}" placeholder="9500" aria-label="Steps today">`)}
+    ${hrow('\u{1F45F}', 'Steps', `<input class="stepsin" type="text" inputmode="numeric" autocomplete="off" data-f="steps" value="${esc(d.steps ?? '')}" placeholder="${L.getStepGoal()}" aria-label="Steps today">`, `goal ${L.getStepGoal().toLocaleString('en-US')}`)}
     ${stepRow('\u{1F634}', 'Sleep last night', 'sleep', d, { step: 0.5, unit: 'h', start: 7, max: 14 })}
     ${viceRow('\u{1F6AC}', 'Did you smoke?', 'smoked', 'smokeN', 'How many?', d)}
     ${viceRow('\u{1F37A}', 'Did you drink alcohol?', 'drank', 'drinkN', 'How many drinks?', d)}
@@ -1082,6 +1082,7 @@ function renderMotivation() {
     <div class="field"><textarea data-s="why" placeholder="Why this matters to me. It shows on the Home tab.">${esc(s.why)}</textarea></div></div>
   ${progressCard(t)}
   ${fold('My goals each week', `
+    <label>Daily steps goal</label><div class="field unit" data-unit="steps"><input type="text" inputmode="numeric" autocomplete="off" data-s="stepGoal" value="${esc(s.stepGoal ?? '')}" placeholder="${L.getStepGoal()}" aria-label="Daily steps goal"></div>
     <label>Workouts done</label><input type="number" inputmode="numeric" min="1" data-g="workouts" value="${g.workouts}">
     <label>Focus hours (study, projects, prep)</label><input type="number" inputmode="decimal" min="1" data-g="focusHours" value="${g.focusHours}">
     <label>Applications or outreach sent</label><input type="number" inputmode="numeric" min="1" data-g="applications" value="${g.applications}">
@@ -1326,7 +1327,7 @@ function flip(sw) {
 
 /* ---------- events ---------- */
 const SCREENS = { home: renderHome, workout: renderWorkout, eating: renderEating, career: renderCareer, motivation: renderMotivation };
-function draw() { SCREENS[tab](); autosizeAll(); hydratePhotos(); paintDrawer(); paintMenuDot(); }
+function draw() { L.setStepGoal(db.settings.stepGoal); SCREENS[tab](); autosizeAll(); hydratePhotos(); paintDrawer(); paintMenuDot(); }
 
 function showSplash() {
   if (lockCfg() || !document.body || !document.body.appendChild || !document.createElement) return;
@@ -1441,6 +1442,7 @@ view.addEventListener('input', e => {
     db.settings.plan[area] = Object.assign({}, db.settings.plan[area], { [key]: t.value });
     touchOther(); save(db); return;
   }
+  if (ds.s === 'stepGoal') L.setStepGoal(t.value);
   if (ds.s) { db.settings[ds.s] = t.value; touchOther(); save(db); return; }
   if (ds.e) { setEat(ds.e, 'text', t.value); return; }
   if (!ds.f || (t.closest && t.closest('.row'))) return;

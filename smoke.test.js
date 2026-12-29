@@ -40,7 +40,7 @@ const reset = () => { run('db.days = {}; render()'); };
 
 test('home renders with the strip, hero and skip card', () => {
   reset();
-  has('class="strip"', 'class="ring"', '0/9', 'Not today', 'Light day', 'Day off', 'data-f="skip"');
+  has('class="strip"', 'class="ring"', '0/10', 'Not today', 'Light day', 'Day off', 'data-f="skip"');
   hasNot('undefined', 'NaN');
 });
 
@@ -78,7 +78,7 @@ test('a done habit still counts on a Light day', () => {
 
 test('steps are typed on Home and saved as a number', () => {
   reset();
-  has('data-f="steps"', 'class="stepsin"');
+  has('data-f="steps"', 'class="stepsin"', 'goal 8,000');
   hasNot('from your watch');
   input({ f: 'steps' }, '9,500');
   assert.strictEqual(run('db.days[cur()].steps'), 9500);
@@ -89,6 +89,18 @@ test('steps are typed on Home and saved as a number', () => {
   run('render()');
   has('value="9500"');
   assert.ok(run('csv()').includes('steps'));
+  input({ f: 'steps' }, '8500');
+  run('render()');
+  has('1/10');
+  go('motivation');
+  has('Daily steps goal', 'data-s="stepGoal"');
+  input({ s: 'stepGoal' }, '10000');
+  assert.strictEqual(run('db.settings.stepGoal'), '10000');
+  go('home');
+  has('goal 10,000', '0/10');
+  input({ s: 'stepGoal' }, '');
+  run('delete db.settings.stepGoal; render()');
+  has('goal 8,000');
   input({ f: 'steps' }, '');
   assert.strictEqual(run('db.days[cur()].steps'), undefined);
 });
