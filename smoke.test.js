@@ -44,6 +44,18 @@ test('home renders with the strip, hero and skip card', () => {
   hasNot('undefined', 'NaN');
 });
 
+test('Active day card explains why the day counts', () => {
+  reset();
+  has('Not active yet', 'A workout, a run');
+  run('db.days[cur()] = { runKm: 3, steps: 9000 }; render()');
+  has('Active day', 'Run 3 km', '9,000 steps', 'activecard active');
+  run('db.days[cur()] = { steps: 4500 }; render()');
+  has('Light movement', '4,500 steps');
+  go('home');
+  has('Active days');
+  hasNot('undefined', 'NaN');
+});
+
 test('Light day skips effort habits and keeps four guardrails', () => {
   reset();
   clickRow('skip', 'lite');

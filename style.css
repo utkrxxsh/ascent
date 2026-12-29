@@ -289,3 +289,10 @@ label.check input{width:20px;height:20px;margin-top:2px;flex:0 0 20px}
 
 .sd.skip-lite i{background:linear-gradient(90deg,#2f8a79 50%,#4a6272 50%);border:2px solid #4a6272}
 .sd.skip-hard i{background:repeating-linear-gradient(45deg,#4a6272 0 3px,#17222e 3px 6px);border:2px solid #4a6272}
+
+.activecard{display:flex;gap:12px;align-items:center;padding:12px 16px}
+.activecard .actico{font-size:26px;flex:0 0 auto}
+.activecard b{display:block}
+.activecard small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.activecard.active{border-color:#2f8a79;background:linear-gradient(135deg,#17413b,var(--card2) 80%)}
+.activecard.light{border-color:#6b6f4a}

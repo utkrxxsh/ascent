@@ -132,7 +132,7 @@ function heatCard(track) {
 
 /* ---------- habit heatmap across all aspects ---------- */
 function matrixCard() {
-  const count = matrixWeeks * 7, rows = L.habitMatrix(db.days, today(), count);
+  const count = matrixWeeks * 7, rows = L.habitMatrix(db.days, today(), count).concat([L.activeMatrix(db.days, today(), count)]);
   return fold('Habit heatmap', `
     <div class="chips">${[2, 4, 8, 12].map(w => `<button class="chip${w === matrixWeeks ? ' on' : ''}" data-weeks="${w}">${w} weeks</button>`).join('')}</div>
     ${rows.map(r => `<div class="mxrow">
@@ -223,6 +223,14 @@ function dayStrip(sel) {
   }).join('')}</div>`;
 }
 
+function activeCard(d, isToday) {
+  const a = L.activeDay(d);
+  const title = a.level === 'active' ? 'Active day' : a.level === 'light' ? 'Light movement' : (isToday ? 'Not active yet' : 'Not an active day');
+  const ico = a.level === 'active' ? '\u{1F525}' : a.level === 'light' ? '\u{1F6B6}' : '\u{1F4A4}';
+  const sub = a.reasons.length ? a.reasons.map(esc).join(' &middot; ') : 'A workout, a run, morning exercise or enough steps makes it an active day.';
+  return `<div class="card activecard ${a.level}"><span class="actico">${ico}</span><div><b>${title}</b><small>${sub}</small></div></div>`;
+}
+
 function skipCard(d, isToday) {
   const mode = L.skipMode(d);
   const sub = mode === 'lite' ? 'Workouts, running, meditation and reading are skipped. Sleep, eating, smoking and drinking still count.'
@@ -283,6 +291,7 @@ function renderHome() {
   ${dayNav(t, 'Today')}
   ${dayStrip(t)}
   <div class="card hero${L.habitScore(d).total > 0 && L.habitScore(d).done === L.habitScore(d).total ? ' gold' : ''}" id="hero">${heroInner(t)}</div>
+  ${activeCard(d, isToday)}
   ${skipCard(d, isToday)}
   ${isToday ? memoryCard() : ''}
   ${isToday ? syncBanner() : ''}

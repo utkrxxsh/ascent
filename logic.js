@@ -142,6 +142,43 @@
   }
   const getStepGoal = () => stepGoal;
   const stepsLevel = s => (s > 0 ? (s >= stepGoal ? 4 : s >= stepGoal * 0.75 ? 3 : s >= stepGoal * 0.5 ? 2 : 1) : null);
+  // Whether a day was physically active, worked out from what is already logged. Any one strong signal makes it
+  // an active day: a workout marked done, morning exercise, a run, logged exercises, or steps at the daily goal.
+  // Half the goal in steps, or a workout of 20+ minutes not marked done, makes it light movement.
+  function activeDay(d) {
+    d = d || {};
+    const why = [], light = [];
+    if (d.workout === 'done') {
+      const t = workoutTypes(d.wtype);
+      why.push(t.length ? 'Workout: ' + t.join(', ').toLowerCase() : 'Workout');
+    }
+    if (d.morning) why.push('Morning exercise');
+    if (d.runKm > 0) why.push('Run ' + d.runKm + ' km');
+    if (Array.isArray(d.exercises) && d.exercises.length && d.workout !== 'done') why.push(d.exercises.length + (d.exercises.length === 1 ? ' exercise' : ' exercises'));
+    if (d.steps >= stepGoal) why.push(Number(d.steps).toLocaleString('en-US') + ' steps');
+    else if (d.steps >= stepGoal / 2) light.push(Number(d.steps).toLocaleString('en-US') + ' steps');
+    if (d.workout !== 'done' && d.wMin >= 20) light.push(d.wMin + ' min of movement');
+    if (why.length) return { level: 'active', reasons: why.concat(light) };
+    if (light.length) return { level: 'light', reasons: light };
+    return { level: 'none', reasons: [] };
+  }
+
+  // A heatmap row and streak for active days. Days with nothing logged stay empty.
+  function activeMatrix(days, today, count) {
+    const cells = [];
+    let counted = 0, done = 0;
+    for (let i = count - 1; i >= 0; i--) {
+      const date = shift(today, -i), d = days[date];
+      const has = !!d && Object.keys(d).length > 0;
+      const a = activeDay(d);
+      const level = !has ? null : a.level === 'active' ? 4 : a.level === 'light' ? 2 : 0;
+      if (level !== null) { counted++; if (a.level === 'active') done++; }
+      cells.push({ date, level, skip: false });
+    }
+    return { id: 'active', label: 'Active days', icon: '\u{1F525}', cells, counted, done, rate: counted ? done / counted : null,
+      streak: streakInfo(days, today, d => activeDay(d).level === 'active').current };
+  }
+
   const HABITS = [
     { id: 'morning', group: 'effort', label: 'Morning exercise', icon: '\u{1F305}', blankIsMiss: true, level: d => (d.morning ? 4 : null), ok: d => !!d.morning },
     { id: 'reading', group: 'effort', label: 'Reading', icon: '\u{1F4D6}', blankIsMiss: true, level: d => (d.readMin > 0 ? stepLevel(d.readMin, [1, 15, 30, 60]) : null), ok: d => d.readMin > 0 },
@@ -348,7 +385,7 @@
     if (domain === 'habits') {
       return [['Morning exercise days', list.filter(d => d.morning).length], ['Reading minutes', sum(d => d.readMin)],
         ['Meditation minutes', sum(d => d.medMin)], ['Running km', Math.round(sum(d => d.runKm) * 10) / 10],
-        ['Average steps', mean(d => d.steps)], ['Average sleep (h)', mean(d => d.sleep)], ['Smoke-free days', list.filter(d => d.smoked === 'no').length],
+        ['Active days', list.filter(d => activeDay(d).level === 'active').length], ['Average steps', mean(d => d.steps)], ['Average sleep (h)', mean(d => d.sleep)], ['Smoke-free days', list.filter(d => d.smoked === 'no').length],
         ['Alcohol-free days', list.filter(d => d.drank === 'no').length]];
     }
     if (domain === 'career') {
@@ -456,7 +493,7 @@
   }
 
   return {
-    iso, shift, mondayOf, avg, streakInfo, skipMode, skipLegacy, neutralFor, setStepGoal, getStepGoal, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS,
+    iso, shift, mondayOf, avg, streakInfo, skipMode, skipLegacy, neutralFor, activeDay, activeMatrix, setStepGoal, getStepGoal, heatmap, weekSummary, weekProgress, normalizeGoals, DEFAULT_GOALS,
     LEVELS, describeDay, describeDomain, weekFacts, mealsFromEat, historyDates, DOMAINS, SLOTS,
     HABITS, sleepLevel, habitLevelOn, habitFirstSeen, habitMatrix, habitScore,
     QUESTIONS, RATING_NAMES, answered, addExercise, removeExercise, cleanExercise, exerciseCounts, monthGrid, dayMarkers,

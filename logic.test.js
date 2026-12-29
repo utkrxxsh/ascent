@@ -414,3 +414,28 @@ test('steps habit follows the daily goal', () => {
   assert.strictEqual(L.streakInfo(days, '2026-03-04', ok, nl).current, 2);
   L.setStepGoal(undefined);
 });
+
+test('activeDay reads physical activity from what is logged', () => {
+  L.setStepGoal(8000);
+  assert.strictEqual(L.activeDay({}).level, 'none');
+  assert.strictEqual(L.activeDay({ workout: 'rest' }).level, 'none');
+  assert.strictEqual(L.activeDay({ workout: 'skip' }).level, 'none');
+  const w = L.activeDay({ workout: 'done', wtype: ['Run', 'Yoga'] });
+  assert.strictEqual(w.level, 'active');
+  assert.deepStrictEqual(w.reasons, ['Workout: run, yoga']);
+  assert.strictEqual(L.activeDay({ morning: true }).level, 'active');
+  assert.deepStrictEqual(L.activeDay({ runKm: 3 }).reasons, ['Run 3 km']);
+  assert.strictEqual(L.activeDay({ steps: 8000 }).level, 'active');
+  assert.deepStrictEqual(L.activeDay({ steps: 12345 }).reasons, ['12,345 steps']);
+  assert.strictEqual(L.activeDay({ steps: 4000 }).level, 'light');
+  assert.strictEqual(L.activeDay({ steps: 3999 }).level, 'none');
+  assert.strictEqual(L.activeDay({ wMin: 25 }).level, 'light');
+  assert.strictEqual(L.activeDay({ exercises: ['Squat'] }).level, 'active');
+  // a strong signal also lists the lighter ones
+  assert.deepStrictEqual(L.activeDay({ morning: true, steps: 5000 }).reasons, ['Morning exercise', '5,000 steps']);
+  const m = L.activeMatrix({ '2026-03-01': { runKm: 2 }, '2026-03-02': { steps: 4500 }, '2026-03-03': { mood: 3 } }, '2026-03-04', 4);
+  assert.deepStrictEqual(m.cells.map(c => c.level), [4, 2, 0, null]);
+  assert.strictEqual(m.counted, 3);
+  assert.strictEqual(m.done, 1);
+  assert.ok(L.weekFacts({ '2026-03-02': { runKm: 2 }, '2026-03-03': { morning: true } }, '2026-03-02', '2026-03-04', 'habits').some(([k, v]) => k === 'Active days' && v === 2));
+});
