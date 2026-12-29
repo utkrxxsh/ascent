@@ -76,6 +76,23 @@ test('a done habit still counts on a Light day', () => {
   assert.deepStrictEqual(run('JSON.stringify(L.habitScore(db.days[cur()]))').includes('"total":4'), true);
 });
 
+test('steps are typed on Home and saved as a number', () => {
+  reset();
+  has('data-f="steps"', 'Type your total for the day');
+  hasNot('from your watch');
+  input({ f: 'steps' }, '9,500');
+  assert.strictEqual(run('db.days[cur()].steps'), 9500);
+  input({ f: 'steps' }, '9500x');
+  assert.strictEqual(run('db.days[cur()].steps'), 9500);
+  input({ f: 'steps' }, '999999');
+  assert.strictEqual(run('db.days[cur()].steps'), 9500);
+  run('render()');
+  has('value="9500"');
+  assert.ok(run('csv()').includes('steps'));
+  input({ f: 'steps' }, '');
+  assert.strictEqual(run('db.days[cur()].steps'), undefined);
+});
+
 test('weight, feelings and one line are saved from the screens', () => {
   reset();
   go('workout');
@@ -93,6 +110,6 @@ test('weight, feelings and one line are saved from the screens', () => {
 test('the menu drawer holds weight, sync, health and lock cards', () => {
   run('openDrawer()');
   const html = run('drawerEl ? drawerEl.innerHTML : ""');
-  ['Weight', 'Your name', 'Sync with Dropbox', 'Watch steps and sleep', 'App lock', 'Manual backup'].forEach(n => assert.ok(html.includes(n), 'drawer missing ' + n));
+  ['Weight', 'Your name', 'Sync with Dropbox', 'App lock', 'Manual backup'].forEach(n => assert.ok(html.includes(n), 'drawer missing ' + n));
   run('closeDrawer()');
 });

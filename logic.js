@@ -297,6 +297,7 @@
       if (d.readMin) out.push(`Read ${d.readMin} min`);
       if (d.medMin) out.push(`Meditated ${d.medMin} min`);
       if (d.runKm) out.push(`Ran ${d.runKm} km`);
+      if (d.steps) out.push(`${Number(d.steps).toLocaleString('en-US')} steps`);
       if (d.sleep) out.push(`Slept ${d.sleep} h`);
       if (d.smoked === 'no') out.push('No smoking');
       if (d.smoked === 'yes') out.push(d.smokeN ? `Smoked (${d.smokeN})` : 'Smoked');
@@ -337,7 +338,7 @@
     if (domain === 'habits') {
       return [['Morning exercise days', list.filter(d => d.morning).length], ['Reading minutes', sum(d => d.readMin)],
         ['Meditation minutes', sum(d => d.medMin)], ['Running km', Math.round(sum(d => d.runKm) * 10) / 10],
-        ['Average sleep (h)', mean(d => d.sleep)], ['Smoke-free days', list.filter(d => d.smoked === 'no').length],
+        ['Average steps', mean(d => d.steps)], ['Average sleep (h)', mean(d => d.sleep)], ['Smoke-free days', list.filter(d => d.smoked === 'no').length],
         ['Alcohol-free days', list.filter(d => d.drank === 'no').length]];
     }
     if (domain === 'career') {

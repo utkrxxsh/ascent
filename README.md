@@ -8,6 +8,7 @@ Plain HTML, CSS and JavaScript with no build step. It works offline, and entries
 Five tabs. Every tab has day arrows, so you can open and fix any past day.
 
 - **Motivation tab:** a 15 second check-in (mood face, up to 3 feeling chips, one optional line), Rough day mode, and a mood-coloured month grid. Everything else is folded away: Go deeper (energy, win, journal), Proof it is working, My plan (why, if-then plan and hard-day minimum per area), weekly review and goals. The one line and plan text are encrypted when sync encryption is on.
+- **Steps:** type your daily step total on Home. It shows in the CSV export and the week facts.
 - **Home extras:** a 7-day strip (tap a day to fix it), an On this day card, and a gold Today card when every habit is done. A day runs until 4 am, so late-night logging lands on the right day.
 - **Not today:** two levels on Home. **Light day** skips workouts, morning exercise, running, meditation and reading, but sleep, eating, smoking and drinking still count. **Day off** makes everything neutral, except that a cigarette or drink you log still counts. Neither breaks a streak or counts as a miss for what it covers. Skips made before the two levels existed read as Light days with blank sleep, eating, smoking and drinking left neutral. Skipped days show striped in the 7-day strip and the heatmap.
 - **Weight:** type your weight in kg on the Workout tab (a comma or dot both work). The menu has a line graph with 1M, 3M, 1Y and All ranges, plus latest, change, lowest and highest.
@@ -57,17 +58,5 @@ Bump `V` in `sw.js` whenever a cached file changes so installed copies refresh.
 3. On the Permissions tab tick `files.content.write` and `files.content.read`, then Submit.
 4. On the Settings tab add the redirect URI shown in the app (for the hosted copy it is `https://utkrxxsh.github.io/ascent/`, with the final slash), and copy the App key.
 5. In the app, tap the menu button at the top right, paste the App key under Sync with Dropbox, and choose Connect Dropbox.
-
-
-## Watch steps and sleep (optional)
-
-A web app on iPhone cannot read Apple Health or talk to a watch over Bluetooth. The bridge is a Shortcut:
-
-1. Your watch app (for example Noise: NoiseFit) shares steps and sleep with Apple Health.
-2. A daily iPhone Shortcut reads them from Health and saves a small file named `yyyy-MM-dd.json` into the `health-inbox` folder of Ascent's Dropbox app folder. Example content: `{"steps": 8421, "sleep": 7.5}`. Use `sleepMin` instead of `sleep` for minutes.
-3. On its next sync Ascent reads the inbox, fills in steps and sleep, then deletes the files.
-
-Rules: steps must be 0 to 200000 and sleep 0 to 24 hours or the value is ignored. Sleep you enter yourself is never replaced. The setup steps are in the app menu under Watch steps and sleep.
-
 
 Run all tests with `node --test logic.test.js zip.test.js sync.test.js lock.test.js smoke.test.js`. `smoke.test.js` renders the real screens against a stubbed browser.
